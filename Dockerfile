@@ -34,6 +34,11 @@ ENV HOSTNAME=0.0.0.0 PORT=3459 QRFORGE_DB_PATH=/data/qrforge.db
 # Alpine con CA y shell: la shell la usa el `command` del compose para cargar el
 # fichero de entorno, y las CA hacen falta para hablar con el proveedor por
 # HTTPS. uid 10001 fijo, como el resto de imágenes propias.
+#
+# El upgrade recoge los arreglos de Alpine publicados después de la base (así
+# llegaron busybox 1.37.0-r32 y OpenSSL 3.5.10-r0). Solo sirve si esta capa no
+# sale de caché: la acción de CI construye la etapa runtime siempre de cero
+# (no-cache-filters: runtime).
 RUN apk -U upgrade --no-cache \
  && apk add --no-cache ca-certificates \
  && addgroup -S -g 10001 qrforge && adduser -S -u 10001 -G qrforge qrforge \
