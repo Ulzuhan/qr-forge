@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.7 — 2026-12-04
+
+Dependency updates that Renovate merged after CI passed. No change to
+QR Forge's own code, storage format (`qrforge-sqlite-v1`), API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- Update module modernc.org/sqlite to v1.64.0 (#43)
+
 ## 0.7.6 — 2026-12-04
 
 - Rebuild the runtime on the Alpine fixes for busybox (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709); 0.7.5 carries the affected packages. CI now always rebuilds the runtime stage without cache, so `apk upgrade` is never reused from an older layer.
