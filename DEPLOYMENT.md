@@ -40,7 +40,8 @@ and enable the service. Provision CA certificates for HTTPS to the IdP.
 ## Release verification
 
 Before publishing: lint, typecheck, `npm test`, `go vet ./cmd/... ./internal/...`,
-browser tests against the binary **and final image**, and the pinned rollback test.
+browser tests against the binary **and final image**, the pinned rollback test and
+the return to the previous published release on both architectures ([release/README.md](release/README.md)).
 Publishing is separate from deploying: pushes to main automatically publish
 `:main`/`:sha-…`; version tags publish the version ladder and `:latest`.
 The production compose must pin the approved registry index digest.

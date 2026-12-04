@@ -1,36 +1,58 @@
-# QR Forge: vía de actualización sin migraciones
+# QR Forge: release, vuelta atrás de imagen y carril del CD
 
-La publicación de una etiqueta estable llama a CI en su commit exacto. CI
-construye un único índice OCI amd64 con SBOM/procedencia, verifica cada blob,
-carga su config ID y prueba HTTP, OIDC backchannel, navegador, retorno al Go
-0.7.0 firmado y la regresión histórica Node 0.5.0. Trivy mantiene HIGH/CRITICAL
-con arreglo disponible y corre antes de cualquier escritura en GHCR.
+Cada candidata se prueba contra la release que tendrá el host del CD de KaiCorp
+cuando llegue a ella: la release anterior publicada, resuelta sola.
 
-El publicador recibe ese mismo artefacto, lo copia sin reconstruir a una etiqueta
-candidate única, firma y verifica digest/source/tag/workflow/run, y sólo entonces
-promueve esos bytes a las etiquetas de release. Una versión ya existente con
-otro digest se rechaza. PR, main y dispatch sólo verifican; no publican.
+1. **Release anterior.** `scripts/rollback-baseline.py` toma el tag `v0.x.y` más
+   alto (0.7.0 o posterior) que no sea más nuevo que `package.json` ni sea el
+   commit bajo prueba. El host promueve las releases de una en una y en orden, así
+   que esa es la que corre. Antes de construir nada se verifican la ejecución
+   verde de `docker.yml` de ese tag/commit exacto y su atestación firmada (fuente,
+   ejecución, intento, digest y runner de GitHub). Un `release/rollback.json`
+   revisado (versión, digest, fuente, ejecución, intento y contrato
+   `qrforge-sqlite-v1`) sigue mandando si hay que fijar un par a mano.
+2. **Etiquetas.** La candidata declara `org.opencontainers.image.version` (de
+   `package.json`), `io.kaicorp.qr-forge.store-contract`,
+   `io.kaicorp.qr-forge.data-action` e `io.kaicorp.qr-forge.rollback-image` con el
+   digest exacto de esa release anterior. El motor del CD solo despliega sin
+   supervisión si esa etiqueta es la imagen que está corriendo.
+3. **Ensayo de vuelta atrás, en amd64 y arm64.** En cada runner nativo,
+   `scripts/test-rollback-imagen.sh` alterna un único escritor sobre la MISMA base
+   SQLite sintética: release anterior → candidata → release anterior. Conserva
+   escrituras de la candidata, destinos de QR impresos, propietarios, payloads y
+   revocaciones. Las dos arquitecturas tienen que haber probado la misma release
+   anterior.
+4. **Carril del CD.** `release/deploy.json` es `{"deploy": "auto"}` o
+   `{"deploy": "manual", "reason": "..."}`. El CI rechaza `auto` si una etiqueta de
+   contrato cambia respecto a la release anterior, o si desde su fuente cambió
+   `cmd/qrforge/main.go` o algo de `internal/store/` (esquema, almacén y arranque;
+   los `_test.go` no cuentan). Esos cambios necesitan revisión de migración, copia
+   y vuelta atrás, y un corte supervisado.
+5. **Publicación.** La autorización es el tag estable: `v` + la versión de
+   `package.json`, desde `Ulzuhan/qr-forge`, tras el CI funcional de ese commit
+   exacto. El CI construye un índice OCI multiarquitectura (amd64 y arm64) con
+   SBOM y procedencia, verifica cada blob y pasa Trivy (HIGH/CRITICAL con arreglo)
+   antes de cualquier escritura en GHCR. El publicador copia esos mismos bytes sin
+   reconstruir a una etiqueta candidata única, firma y verifica
+   digest/fuente/tag/workflow/ejecución, y solo entonces los promueve a las
+   etiquetas de release. Una versión ya existente con otro digest se rechaza. PR,
+   main y dispatch solo verifican; no publican.
 
-`rollback.json` identifica la imagen de referencia por digest, commit firmado,
-run/intento verde y contrato `qrforge-sqlite-v1`. `persistence-policy.json`
-congela los archivos de almacenamiento y arranque de ese commit. Una edición,
-eliminación o nuevo archivo de persistencia bloquea CI para revisión manual de
-migración, copia y retorno; no basta con conservar una etiqueta de contrato.
-También requiere revisión cualquier dato persistente fuera de SQLite.
+La regresión histórica contra Node 0.5.0 sigue aparte (`test:compatibilidad`).
+
+## Datos
 
 La base contiene usuarios, sesiones, códigos y escaneos; slugs e identidades se
 conservan y las fechas siguen en segundos Unix. No hay archivos de usuario
 asociados: PNG/SVG se generan en el navegador y assets/logos se embeben. WAL/SHM
 son compañeros de SQLite. Una copia usa la API de backup, nunca sólo copiar el
 `.db` mientras WAL está activo. Se comprueban integridad y claves foráneas.
+También requiere revisión cualquier dato persistente fuera de SQLite.
 
-`scripts/test-rollback-imagen.sh` alterna un único escritor sobre datos sintéticos:
-imagen firmada → config ID del OCI → la misma imagen firmada. Conserva escrituras
-del candidato, destinos de QR impresos, propietarios, payloads y revocaciones.
 La restauración se ensaya **aparte**, en un destino nuevo y sin aplicación. La
 prueba demuestra que una copia antigua pierde QRs/escrituras posteriores y
-reactiva una sesión revocada después de la copia. Por eso el rollback de imagen
-siempre usa la base actual: nunca restaura datos automáticamente.
+reactiva una sesión revocada después de la copia. Por eso la vuelta atrás de
+imagen siempre usa la base actual: nunca restaura datos automáticamente.
 
 Si un candidato altera datos que la imagen anterior no puede leer, falla el
 retorno y queda bloqueado para intervención manual. Una restauración requiere
@@ -38,6 +60,5 @@ elegir explícitamente el punto temporal, reconciliar escrituras y revocaciones,
 parar el escritor y revisar todos los archivos asociados. No se autoriza por un
 healthcheck fallido. Estas pruebas no leen ni acreditan datos productivos.
 
-La release 0.7.1 integra esta vía sin cambiar formato, API ni configuración
-runtime. Publicar no activa el miniPC: aprobar su digest en infraestructura y
-realizar la instalación supervisada son decisiones independientes.
+Publicar no despliega: el CD del host decide según su ficha, esta etiqueta de
+vuelta atrás y `release/deploy.json`.
