@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+os.environ["QRFORGE_ROLLBACK_IMAGE"] = "ghcr.io/ulzuhan/qr-forge@sha256:" + "a" * 64
 SPEC = importlib.util.spec_from_file_location("oci", Path(__file__).parents[1] / "oci-release.py")
 oci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(oci)
@@ -85,6 +86,19 @@ class OCITests(unittest.TestCase):
         path.write_bytes(b"different bytes")
         with self.assertRaises(oci.Refused):
             self.verify()
+
+    def test_rollback_label_must_name_the_previous_release_the_build_resolved(self):
+        good = (self.layout, self.root)
+        self.layout = Path(self.tmp.name) / "other"
+        self.root = make_layout(self.layout, "amd64", rollback="ghcr.io/ulzuhan/qr-forge@sha256:" + "b" * 64)[1]
+        with self.assertRaises(oci.Refused):
+            self.verify()
+        self.layout, self.root = good
+        self.verify()
+        for unresolved in ("", "ghcr.io/ulzuhan/qr-forge:latest", "ghcr.io/other/qr-forge@sha256:" + "a" * 64):
+            with self.subTest(rollback=unresolved), patch.object(oci, "ROLLBACK", unresolved), \
+                    self.assertRaises(oci.Refused):
+                self.verify()
 
     def test_extra_platform_or_missing_attestations_cannot_pass(self):
         root = copy.deepcopy(self.root)
