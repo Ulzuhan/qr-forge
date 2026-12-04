@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Go 0.7.0 firmado → Go → Go previo sobre la MISMA base, y nunca los dos a la vez.
+# Release anterior firmada → candidata → release anterior sobre la MISMA base, y
+# nunca las dos a la vez.
 #
 # Lo que decide si se puede cambiar de implementación y volver. Cada turno para
 # de verdad antes de que empiece el siguiente: dos escritores sobre la misma
@@ -8,6 +9,9 @@
 #
 # La referencia es la IMAGEN publicada, no el árbol de la rama: la rama lleva
 # arreglos que esa imagen no tiene, así que probarla no probaría el retorno.
+# Es la release anterior publicada (scripts/rollback-baseline.py), la que tendrá
+# el host del CD cuando llegue a esta candidata. En CI llega ya resuelta y
+# verificada en QRFORGE_ROLLBACK_IMAGE.
 #
 #   go build -o /tmp/qrforge ./cmd/qrforge
 #   QRFORGE_COMPAT_GO=/tmp/qrforge npm run test:compatibilidad
@@ -21,7 +25,9 @@ cd "$(dirname "$0")/.."
 
 PUERTO="${PORT:-3991}"
 export BASE="http://127.0.0.1:$PUERTO"
-IMAGEN_NODE=$(python3 scripts/rollback-baseline.py image)
+IMAGEN_NODE="${QRFORGE_ROLLBACK_IMAGE:-$(python3 scripts/rollback-baseline.py image)}"
+[[ "$IMAGEN_NODE" =~ ^ghcr\.io/ulzuhan/qr-forge@sha256:[a-f0-9]{64}$ ]] || { echo "release anterior no resuelta"; exit 2; }
+ANTERIOR="release anterior ${QRFORGE_ROLLBACK_VERSION:-firmada}"
 docker pull "$IMAGEN_NODE"
 GO_LANZAR="env QRFORGE_TEST_IMAGE=$CANDIDATE bash scripts/lanzar-imagen.sh"
 [ -n "$GO_LANZAR" ] || { echo "hace falta QRFORGE_COMPAT_GO con el binario Go"; exit 2; }
@@ -82,20 +88,20 @@ export QRFORGE_TEST_IMAGE="$IMAGEN_NODE"
 NODE_LANZAR="bash scripts/lanzar-imagen.sh"
 
 fallo=0
-arrancar "Go 0.7.0 firmado" "$NODE_LANZAR" || fallo=1
-[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="Go 0.7.0 firmado" node scripts/test-compatibilidad.mjs sembrar-node || fallo=1; }
+arrancar "$ANTERIOR" "$NODE_LANZAR" || fallo=1
+[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="$ANTERIOR" node scripts/test-compatibilidad.mjs sembrar-node || fallo=1; }
 parar || fallo=1
 [ "$fallo" -eq 0 ] && { python3 scripts/sqlite-rehearsal.py baseline "$WORK" || fallo=1; }
 
 echo
-[ "$fallo" -eq 0 ] && { arrancar Go "$GO_LANZAR" || fallo=1; }
-[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="Go 0.7.0 firmado" node scripts/test-compatibilidad.mjs verificar-go || fallo=1; }
+[ "$fallo" -eq 0 ] && { arrancar candidata "$GO_LANZAR" || fallo=1; }
+[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="$ANTERIOR" node scripts/test-compatibilidad.mjs verificar-go || fallo=1; }
 parar || fallo=1
 [ "$fallo" -eq 0 ] && { python3 scripts/sqlite-rehearsal.py candidate "$WORK" || fallo=1; }
 
 echo
-[ "$fallo" -eq 0 ] && { arrancar "Go 0.7.0 firmado (vuelta atrás)" "$NODE_LANZAR" || fallo=1; }
-[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="Go 0.7.0 firmado" node scripts/test-compatibilidad.mjs verificar-node || fallo=1; }
+[ "$fallo" -eq 0 ] && { arrancar "$ANTERIOR (vuelta atrás)" "$NODE_LANZAR" || fallo=1; }
+[ "$fallo" -eq 0 ] && { QRFORGE_COMPAT_LABEL="$ANTERIOR" node scripts/test-compatibilidad.mjs verificar-node || fallo=1; }
 
 parar || fallo=1
 [ "$fallo" -eq 0 ] && { python3 scripts/sqlite-rehearsal.py returned "$WORK" || fallo=1; }

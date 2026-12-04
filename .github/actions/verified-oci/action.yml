@@ -1,5 +1,5 @@
 name: Build and verify one QR Forge OCI artifact
-description: One native-arch build, exact runtime suites, rollback pairs (amd64) and unchanged Trivy gate; never publishes
+description: One native-arch build, exact runtime suites, return rehearsal against the previous release and unchanged Trivy gate; never publishes
 inputs:
   arch:
     description: Target CPU architecture (amd64 or arm64)
@@ -12,23 +12,35 @@ outputs:
   source:
     description: Exact checked out source revision
     value: ${{ steps.source.outputs.sha }}
+  rollback:
+    description: Previous release image, resolved and verified once for this build
+    value: ${{ steps.rollback.outputs.image }}
 runs:
   using: composite
   steps:
     - id: source
       shell: bash
       run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-    - name: Verify the reviewed exact rollback release
+    - name: Resolve and verify the previous signed release
       id: rollback
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        image=$(python3 scripts/rollback-baseline.py verify)
-        echo "image=$image" >> "$GITHUB_OUTPUT"
-    - name: Block persistence changes pending manual migration review
+        python3 scripts/rollback-baseline.py verify --json > "$RUNNER_TEMP/qr-forge-rollback.json"
+        python3 - "$RUNNER_TEMP/qr-forge-rollback.json" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        data = json.load(open(sys.argv[1]))
+        print(f"image={data['image']}\nversion={data['version']}\nsource={data['source']}")
+        PY
+        echo "QRFORGE_ROLLBACK_IMAGE=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image"])' "$RUNNER_TEMP/qr-forge-rollback.json")" >> "$GITHUB_ENV"
+    - id: version
+      name: Release version from package.json
       shell: bash
-      run: python3 scripts/persistence-policy.py
+      run: |
+        version=$(node -p 'require("./package.json").version')
+        [[ "$version" =~ ^0\.[0-9]+\.[0-9]+$ ]]
+        echo "version=$version" >> "$GITHUB_OUTPUT"
     - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
     - id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -41,6 +53,7 @@ runs:
           org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
           io.kaicorp.qr-forge.store-contract=qrforge-sqlite-v1
           io.kaicorp.qr-forge.data-action=image-only
+          org.opencontainers.image.version=${{ steps.version.outputs.version }}
           io.kaicorp.qr-forge.rollback-image=${{ steps.rollback.outputs.image }}
         provenance: mode=max
         sbom: true
@@ -70,6 +83,17 @@ runs:
       run: |
         image_id=$(python3 scripts/oci-release.py load --arch ${{ inputs.arch }} --layout "$RUNNER_TEMP/qr-forge.oci" --digest "$DIGEST" --source "$SOURCE")
         echo "QRFORGE_TEST_IMAGE=$image_id" >> "$GITHUB_ENV"
+    - name: CD lane from release/deploy.json against the previous release
+      shell: bash
+      run: |
+        docker pull --quiet "$QRFORGE_ROLLBACK_IMAGE" >/dev/null
+        contracts() {
+          docker image inspect --format '{{index .Config.Labels "io.kaicorp.qr-forge.store-contract"}},{{index .Config.Labels "io.kaicorp.qr-forge.data-action"}}' "$1"
+        }
+        python3 scripts/rollback-baseline.py policy \
+          --baseline-contract "$(contracts "$QRFORGE_ROLLBACK_IMAGE")" \
+          --candidate-contract "$(contracts "$QRFORGE_TEST_IMAGE")" \
+          --baseline-source '${{ steps.rollback.outputs.source }}'
     - name: Trivy before any registry write
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
@@ -92,11 +116,11 @@ runs:
       env:
         QRFORGE_TEST_LAUNCH: bash scripts/lanzar-imagen.sh
       run: bash scripts/test-backchannel.sh
-    - if: inputs.arch == 'amd64'
-      name: SQLite persistence, WAL backup/restore and exact image return
+    - name: SQLite persistence, WAL backup/restore and return to the previous release
       shell: bash
       env:
         QRFORGE_TEST_LAUNCH: bash scripts/lanzar-imagen.sh
+        QRFORGE_ROLLBACK_VERSION: ${{ steps.rollback.outputs.version }}
       run: bash scripts/test-rollback-imagen.sh
     - if: inputs.arch == 'amd64'
       shell: bash
