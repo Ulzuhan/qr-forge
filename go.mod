@@ -4,7 +4,7 @@ module github.com/Ulzuhan/qr-forge
 // fuera de la ventana de soporte ordinaria.
 go 1.27.4
 
-require modernc.org/sqlite v1.63.0
+require modernc.org/sqlite v1.64.0
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
