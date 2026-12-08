@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.9 — 2026-12-08
+
+Dependency updates that Renovate merged after CI passed. No change to
+QR Forge's own code, storage format (`qrforge-sqlite-v1`), API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- Update menores y parches de Actions (#48)
+- Lock file maintenance (#49)
+
 ## 0.7.8 — 2026-12-06
 
 The KaiCorp app switcher and the footer list TripPanel
