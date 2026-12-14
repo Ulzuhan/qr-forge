@@ -7,6 +7,7 @@
  * la pantalla que corresponda; las rutas siguen siendo las de siempre y una
  * recarga directa funciona porque el servidor las sirve.
  */
+import { ToolHeader, SignIn, useNavigation } from "./suite/ToolHeader";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -14,8 +15,6 @@ import "./styles.css";
 
 import { KaiCorpAccountMenu } from "./components/kaicorp-account-menu";
 import { KaiCorpFooter } from "./components/kaicorp-footer";
-import { KaiCorpHeader } from "./components/kaicorp-header";
-import { KaiCorpThemeToggle } from "./components/kaicorp-theme-toggle";
 import { contexto } from "./lib/api";
 import { Dashboard } from "./screens/Dashboard";
 import { Detail } from "./screens/Detail";
@@ -23,9 +22,8 @@ import { Edit } from "./screens/Edit";
 import { Landing } from "./screens/Landing";
 import { NewQr } from "./screens/NewQr";
 import { NotFound } from "./screens/NotFound";
-import { ButtonLink } from "./ui/Button";
 import { ToastProvider } from "./ui/Toast";
-import { IconLogIn, IconPlus } from "./ui/icons";
+import { IconPlus } from "./ui/icons";
 
 const ctx = contexto();
 
@@ -47,31 +45,27 @@ function Screen() {
 }
 
 function App() {
+  const { text, labels } = useNavigation();
   return (
     <ToastProvider>
       <div className="atmosphere" aria-hidden />
-      <KaiCorpHeader
-        app="QR-Forge"
+      <ToolHeader
         current="qr-forge"
         showSwitcher={ctx.enlacesPie}
         signedIn={Boolean(ctx.email)}
       >
         {ctx.email ? (
           <>
-            <ButtonLink href="/new" variant="primary" size="sm">
+            <a className="top-action" href="/new" aria-label={text("newQR")}>
               <IconPlus size={15} />
-              New QR
-            </ButtonLink>
-            <KaiCorpAccountMenu email={ctx.email} accountUrl={ctx.cuentaUrl} />
+              <span>{text("newQR")}</span>
+            </a>
+            <KaiCorpAccountMenu labels={labels} email={ctx.email} accountUrl={ctx.cuentaUrl} />
           </>
         ) : (
-          <ButtonLink href="/api/auth/login" variant="secondary" size="sm">
-            <IconLogIn size={15} />
-            Sign in
-          </ButtonLink>
+          <SignIn />
         )}
-        <KaiCorpThemeToggle />
-      </KaiCorpHeader>
+      </ToolHeader>
 
       <main className="flex flex-1 flex-col">
         <Screen />
