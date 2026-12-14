@@ -14,7 +14,7 @@ COPY web ./web
 COPY public ./public
 RUN npx vite build
 
-FROM golang:1.27.4-bookworm AS build
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -29,7 +29,7 @@ COPY --from=assets /app/internal/web/dist ./internal/web/dist
 # reconstruirlo igual desde otro directorio.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qrforge ./cmd/qrforge
 
-FROM alpine:3.24 AS runtime
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 ENV HOSTNAME=0.0.0.0 PORT=3459 QRFORGE_DB_PATH=/data/qrforge.db
 # Alpine con CA y shell: la shell la usa el `command` del compose para cargar el
 # fichero de entorno, y las CA hacen falta para hablar con el proveedor por
