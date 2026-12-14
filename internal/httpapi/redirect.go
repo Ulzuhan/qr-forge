@@ -18,7 +18,7 @@ var rePais = regexp.MustCompile(`^[A-Z]{2}$`)
 func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if !reSlug.MatchString(slug) {
-		s.errorHTML(w, r, http.StatusNotFound, "QR code not found", "This short QR link does not exist or may have been removed.")
+		s.errorHTML(w, r, http.StatusNotFound, noEncontrado)
 		return
 	}
 	ctx, cancel := contextoBreve(r)
@@ -26,26 +26,26 @@ func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
 	qr, err := s.almacen.QRPorSlug(ctx, slug)
 	if err != nil {
 		if errors.Is(err, store.ErrNoEncontrado) {
-			s.errorHTML(w, r, http.StatusNotFound, "QR code not found", "This short QR link does not exist or may have been removed.")
+			s.errorHTML(w, r, http.StatusNotFound, noEncontrado)
 			return
 		}
-		s.errorHTML(w, r, http.StatusInternalServerError, "Something went wrong", "We could not resolve this QR code right now. Try again in a moment.")
+		s.errorHTML(w, r, http.StatusInternalServerError, falloTemporal)
 		return
 	}
 	if qr.Type != "dynamic" {
-		s.errorHTML(w, r, http.StatusBadRequest, "Not a redirect code", "This QR code does not carry a redirect link.")
+		s.errorHTML(w, r, http.StatusBadRequest, sinRedireccion)
 		return
 	}
 	if !qr.IsActive {
-		s.errorHTML(w, r, http.StatusGone, "QR code paused", "This QR code has been disabled by its owner.")
+		s.errorHTML(w, r, http.StatusGone, pausado)
 		return
 	}
 	if qr.ExpiresAt != nil && qr.ExpiresAt.Before(s.ahora().UTC()) {
-		s.errorHTML(w, r, http.StatusGone, "QR code expired", "This QR code has reached its expiration date.")
+		s.errorHTML(w, r, http.StatusGone, caducado)
 		return
 	}
 	if qr.DestinationURL == nil {
-		s.errorHTML(w, r, http.StatusInternalServerError, "Something went wrong", "We could not resolve this QR code right now. Try again in a moment.")
+		s.errorHTML(w, r, http.StatusInternalServerError, falloTemporal)
 		return
 	}
 

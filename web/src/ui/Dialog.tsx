@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useText } from "../lib/i18n";
 import { IconX } from "./icons";
 
 /**
@@ -20,6 +21,7 @@ export function Dialog({
   children?: ReactNode;
   footer?: ReactNode;
 }) {
+  const { t } = useText();
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -34,15 +36,25 @@ export function Dialog({
       ref={ref}
       className="dialog"
       aria-labelledby="dialog-title"
-      onClose={onClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
     >
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
-          <h2 id="dialog-title" className="text-xl">{title}</h2>
-          <button type="button" className="btn btn-ghost btn-icon btn-sm -mr-2 -mt-1" onClick={onClose} aria-label="Close">
+          <h2 id="dialog-title" className="text-xl">
+            {title}
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm -mr-2 -mt-1"
+            onClick={onClose}
+            aria-label={t("close")}
+          >
             <IconX size={16} />
           </button>
         </div>

@@ -1,98 +1,178 @@
-import Link from "../navigation";
-import type { QrConCuenta } from "../lib/api";
-import { formatNumber, isExpired, STATIC_KIND_LABEL, timeAgo } from "../lib/format";
+import type { Qr, QrConCuenta } from "../lib/api";
+import { formatNumber, isExpired, parseWifiPayload, parseEmailPayload, formatDate } from "../lib/format";
+import { useText } from "../lib/i18n";
 import { shortUrl } from "../lib/url";
 import { Button, ButtonLink } from "../ui/Button";
 import { Pill } from "../ui/Pill";
-import { IconBolt, IconBox, IconEdit, IconTrash } from "../ui/icons";
+import { IconBolt, IconBox, IconEdit, IconTrash, IconScan, IconChart, IconEye } from "../ui/icons";
 import { CopyButton } from "./CopyField";
+import { DownloadButtons } from "./DownloadButtons";
 import { QrArt } from "./QrArt";
 
-export function TypePill({ qr }: { qr: Pick<QrConCuenta, "type" | "staticKind"> }) {
+export function TypePill({ qr }: { qr: Qr }) {
+  const { t } = useText();
   return qr.type === "dynamic" ? (
     <Pill tone="ember">
-      <IconBolt /> Dynamic
+      <IconBolt />
+      {t("dynamic")}
     </Pill>
   ) : (
     <Pill tone="cyan">
-      <IconBox /> Static · {STATIC_KIND_LABEL[qr.staticKind ?? ""] ?? "Static"}
+      <IconBox />
+      {t("static")}
+      {qr.staticKind && " · " + t(qr.staticKind)}
     </Pill>
   );
 }
-
-export function StatusPill({ qr }: { qr: Pick<QrConCuenta, "isActive" | "expiresAt" | "type"> }) {
-  if (!qr.isActive) return <Pill tone="muted" dot>Disabled</Pill>;
-  if (isExpired(qr.expiresAt)) return <Pill tone="warn" dot>Expired</Pill>;
+export function StatusPill({ qr }: { qr: Qr }) {
+  const { t } = useText();
   if (qr.type === "static") return null;
+  if (!qr.isActive)
+    return (
+      <Pill tone="muted" dot>
+        {t("disabled")}
+      </Pill>
+    );
+  if (isExpired(qr.expiresAt))
+    return (
+      <Pill tone="warn" dot>
+        {t("expired")}
+      </Pill>
+    );
   return (
     <Pill tone="ok" dot>
-      Live
+      {t("live")}
     </Pill>
   );
 }
+export function targetOf(qr: Qr) {
+  if (qr.type === "dynamic") return qr.destinationUrl ?? "";
+  const raw = qr.staticPayload ?? "";
+  if (qr.staticKind === "wifi") return parseWifiPayload(raw)?.ssid ?? "";
+  if (qr.staticKind === "email") return parseEmailPayload(raw)?.to ?? "";
+  return raw;
+}
+export function printedValue(qr: Qr, base: string) {
+  return qr.type === "dynamic" ? shortUrl(base, qr.id) : (qr.staticPayload ?? "");
+}
 
-export function targetOf(qr: Pick<QrConCuenta, "type" | "destinationUrl" | "staticPayload">): string {
-  return (qr.type === "dynamic" ? qr.destinationUrl : qr.staticPayload) ?? "";
+export function Preview({ qr, baseUrl }: { qr: Qr; baseUrl: string }) {
+  const { t } = useText();
+  const value = printedValue(qr, baseUrl);
+  const dynamic = qr.type === "dynamic";
+  return (
+    <div className="code-preview">
+      <div className="preview-paper drafting">
+        <div className="paper">
+          <QrArt value={value} label={t("qrFor", qr.title)} />
+        </div>
+      </div>
+      <div className="preview-data">
+        <div className="flex items-center flex-wrap gap-2">
+          <TypePill qr={qr} />
+          <StatusPill qr={qr} />
+        </div>
+        <h2>{qr.title}</h2>
+        <p className="hint">{t(dynamic ? "destination" : "fixed")}</p>
+        <p className="font-mono text-sm line-clamp-3">{targetOf(qr)}</p>
+        <p className="hint">{t(dynamic ? "unchanged" : "staticLock")}</p>
+        <DownloadButtons value={value} filename={"qr-" + qr.id} className="mt-5" />
+        <ButtonLink variant="primary" block className="mt-2" href={"/" + qr.id + "/edit"}>
+          <IconEdit size={16} />
+          {t(dynamic ? "change" : "edit")}
+        </ButtonLink>
+        <ButtonLink block variant="ghost" href={"/" + qr.id}>
+          {dynamic ? <IconChart size={16} /> : <IconEye size={16} />}
+          {t(dynamic ? "stats" : "details")}
+        </ButtonLink>
+      </div>
+    </div>
+  );
 }
 
 export function QrCard({
   qr,
   baseUrl,
   onDelete,
+  selected,
+  mobile,
+  onSelect,
 }: {
   qr: QrConCuenta;
   baseUrl: string;
   onDelete: (qr: QrConCuenta) => void;
+  selected: boolean;
+  mobile: boolean;
+  onSelect: () => void;
 }) {
+  const { lang, t } = useText();
   const dynamic = qr.type === "dynamic";
-  const value = dynamic ? shortUrl(baseUrl, qr.id) : qr.staticPayload ?? "";
-  const target = targetOf(qr);
+  const value = printedValue(qr, baseUrl);
   return (
-    <article className="qr-card">
-      <Link href={`/${qr.id}`} className="qr-card-link" aria-label={`Open ${qr.title}`} />
-      <div className="qr-card-tile">
-        <div className="paper">
-          <QrArt value={value} label={`QR code for ${qr.title}`} className="block h-auto w-full" />
-        </div>
-      </div>
-      <div className="flex flex-1 flex-col gap-3 p-5 pt-4">
-        <div className="flex items-center justify-between gap-2">
-          <TypePill qr={qr} />
-          <StatusPill qr={qr} />
-        </div>
-        <div className="min-w-0">
-          <h3 className="line-clamp-2 text-[1.05rem] font-semibold leading-snug">{qr.title}</h3>
-          <p className="mt-1 truncate font-mono text-xs text-text-3" title={target}>
-            {target}
-          </p>
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-3 text-xs text-text-3">
-          {dynamic ? (
-            <span>
-              <strong className="text-base font-semibold tabular-nums text-text-1">{formatNumber(qr.scanCount)}</strong>{" "}
-              scan{qr.scanCount === 1 ? "" : "s"}
+    <article className="code-item" data-active={selected}>
+      <div className="code-row">
+        <button
+          className="pick"
+          type="button"
+          aria-pressed={mobile ? undefined : selected}
+          aria-expanded={mobile ? selected : undefined}
+          title={t("previewFor", qr.title)}
+          onClick={onSelect}
+        >
+          <span className="sr-only">{t("preview")} </span>
+          <span className="mini-paper" aria-hidden="true">
+            <QrArt value={value} label={t("qrFor", qr.title)} />
+          </span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 flex-wrap">
+              <TypePill qr={qr} />
+              <StatusPill qr={qr} />
             </span>
-          ) : (
-            <span>No tracking</span>
-          )}
-          <time dateTime={qr.createdAt} title={new Date(qr.createdAt).toLocaleString()}>
-            {timeAgo(qr.createdAt)}
-          </time>
-        </div>
-        <div className="qr-card-actions flex items-center gap-1.5 border-t border-line pt-3">
-          <ButtonLink href={`/${qr.id}`} size="sm" className="flex-1">
-            {dynamic ? "Stats" : "Open"}
+            <strong className="block truncate">{qr.title}</strong>
+            <span className="block truncate font-mono text-xs text-text-2">{targetOf(qr)}</span>
+          </span>
+        </button>
+        <a className="scan-link" href={"/" + qr.id}>
+          <span>
+            {dynamic ? (
+              <>
+                <IconScan size={15} />
+                {formatNumber(qr.scanCount, lang)} {t(qr.scanCount === 1 ? "scan" : "scans")}
+              </>
+            ) : (
+              t("none")
+            )}
+          </span>
+          <time dateTime={qr.createdAt}>{formatDate(qr.createdAt, lang)}</time>
+        </a>
+        <div className="inline-flex">
+          <ButtonLink
+            href={"/" + qr.id}
+            variant="ghost"
+            size="sm"
+            icon
+            aria-label={t("details") + " · " + qr.title}
+            title={t("details")}
+          >
+            <IconEye size={17} />
           </ButtonLink>
-          <ButtonLink href={`/${qr.id}/edit`} size="sm" icon aria-label={`Edit ${qr.title}`} title="Edit">
+          <ButtonLink
+            href={"/" + qr.id + "/edit"}
+            size="sm"
+            variant="ghost"
+            icon
+            aria-label={t("edit") + " " + qr.title}
+            title={t("edit")}
+          >
             <IconEdit size={16} />
           </ButtonLink>
-          <CopyButton text={value} label={dynamic ? "Copy short link" : "Copy encoded content"} />
+          <CopyButton text={value} label={t("copy") + " · " + t(dynamic ? "short" : "encoded")} />
           <Button
             size="sm"
             icon
             variant="ghost"
-            aria-label={`Delete ${qr.title}`}
-            title="Delete"
+            aria-label={t("remove") + " " + qr.title}
+            title={t("remove")}
             className="hover:!text-danger"
             onClick={() => onDelete(qr)}
           >
@@ -100,6 +180,11 @@ export function QrCard({
           </Button>
         </div>
       </div>
+      {mobile && selected && (
+        <div className="inline-preview">
+          <Preview qr={qr} baseUrl={baseUrl} />
+        </div>
+      )}
     </article>
   );
 }

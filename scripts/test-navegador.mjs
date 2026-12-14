@@ -136,6 +136,8 @@ try {
   check("la portada responde", portada.status(), 200);
   check("  con CSP y su nonce", /nonce-/.test(portada.headers()["content-security-policy"] ?? ""), true);
   check("  y ofrece entrar", await pagina.getByRole("link", { name: /sign in/i }).count() > 0, true);
+  check("  el alta usa Account en el idioma actual", await pagina.locator(".access .link-quiet").getAttribute("href"),
+    "https://account.kaicorplabs.com/registro?lang=en");
   // Los estilos, preguntándole al navegador qué aplicó: que el CSS responda 200
   // no distingue Tailwind procesado de su fuente sin generar.
   const borde = await pagina.locator("footer").evaluate((e) => getComputedStyle(e).borderTopWidth);
@@ -218,13 +220,21 @@ try {
   const campoEdicion = pagina.locator('input[type="url"], input[name="destinationUrl"]').first();
   await campoEdicion.waitFor({ timeout: 20_000 });
   await campoEdicion.fill(nuevoDestino);
+  const dialogo = pagina.getByRole("dialog");
+  const revisar = pagina.getByRole("button", {name:"Review the change"});
+  await revisar.click();
+  check("compara los dos destinos",await dialogo.locator("code").allTextContents(),[destino,nuevoDestino]);
+  await pagina.keyboard.press("Escape");
+  check("cancelar mantiene el borrador",await campoEdicion.inputValue(),nuevoDestino);
+  check("revisar no guarda", (await (await contexto.request.get(BASE+"/api/qr/"+slug)).json()).qr.destinationUrl, destino);
+  await revisar.click();
   // Guardar vuelve a la ficha mediante navegación completa. La respuesta del
   // PATCH llega antes: hay que esperar también a que termine esa navegación
   // para no cancelarla al refrescar las estadísticas después.
   const [guardado] = await Promise.all([
     pagina.waitForResponse((r) => r.url().includes(`/api/qr/${slug}`) && r.request().method() === "PATCH",
       { timeout: 20_000 }),
-    pagina.getByRole("button", { name: /save|guardar/i }).first().click(),
+    dialogo.getByRole("button",{name:"Confirm change"}).click(),
   ]);
   check("la edición se guarda", guardado.status(), 200);
   await pagina.waitForURL(`${BASE}/${slug}`, { waitUntil: "load", timeout: 20_000 });
@@ -264,6 +274,32 @@ try {
   check("  con la URL puesta",
     await p2.locator('input[value="https://link.example/abc"]').count() > 0, true);
   check("  y el título", await p2.locator('input[value="Desde LinkUp"]').count() > 0, true);
+  // El idioma y el selector no deben desmontar el editor ni perder la intención.
+  await p2.locator("#title").fill("Cartel · QR");
+  for (const [lang, titulo] of [["es", "Crear un código QR"], ["fr", "Créer un QR code"],
+      ["de", "QR-Code erstellen"], ["en", "Create a QR code"]]) {
+    await p2.locator(".kn-languages summary").click();
+    await p2.locator(`.kn-languages a[lang="${lang}"]`).click();
+    check(`  idioma ${lang}`, await p2.locator("html").getAttribute("lang"), lang);
+    check("  se traduce la pantalla", await p2.locator("main h1").textContent(), titulo);
+    check("  se conserva el título", await p2.locator("#title").inputValue(), "Cartel · QR");
+  }
+  await p2.locator(".kn-trigger").click();
+  await p2.keyboard.press("Escape");
+  check("el selector conserva el enlace", await p2.locator("#staticUrl").inputValue(), "https://link.example/abc");
+  await p2.locator("form button[type=submit]").click();
+  await p2.waitForURL(u => u.pathname !== "/new");
+  const rutaEstatica = new URL(p2.url()).pathname;
+  await p2.goto(BASE + rutaEstatica + "/edit");
+  await p2.locator("#title").waitFor();
+  check("un estático no permite redirección", await p2.locator("#destinationUrl").count(), 0);
+  check("el contenido impreso queda bloqueado", await p2.locator("#staticUrl").count(), 0);
+  await p2.locator("#title").fill("Cartel actualizado");
+  await p2.getByRole("button", {name:"Save changes"}).click();
+  await p2.waitForURL(BASE + rutaEstatica);
+  const guardadoEstatico = await (await conIntencion.request.get(BASE + "/api/qr" + rutaEstatica)).json();
+  check("editar el título conserva el QR estático", [guardadoEstatico.qr.title, guardadoEstatico.qr.staticPayload],
+    ["Cartel actualizado", "https://link.example/abc"]);
   await conIntencion.close();
 
   console.log("\nMóvil");

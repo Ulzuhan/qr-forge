@@ -136,7 +136,7 @@ func (s *Server) conRecuperacion(siguiente http.Handler) http.Handler {
 					errorJSON(w, http.StatusInternalServerError, "Internal server error")
 					return
 				}
-				s.errorHTML(w, r, http.StatusInternalServerError, "Something went wrong", "We hit an unexpected problem loading this page. Try reloading in a moment.")
+				s.errorHTML(w, r, http.StatusInternalServerError, falloPagina)
 			}
 		}()
 		siguiente.ServeHTTP(w, r)

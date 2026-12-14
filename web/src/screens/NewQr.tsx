@@ -1,28 +1,21 @@
 import { PageHeader } from "../components/PageHeader";
 import { QrEditor, type Initial } from "../components/QrEditor";
-import Link from "../navigation";
+import { useText } from "../lib/i18n";
 import { IconArrowLeft } from "../ui/icons";
-
 export function NewQr({ baseUrl, initial }: { baseUrl: string; initial: Initial | null }) {
+  const { t } = useText();
   return (
-    <div className="container-x py-8 sm:py-12">
+    <div className="container-x workspace">
       <PageHeader
         above={
-          <Link href="/" className="link-quiet inline-flex items-center gap-1.5 text-sm">
-            <IconArrowLeft size={15} /> All codes
-          </Link>
+          <a className="back" href="/">
+            <IconArrowLeft size={15} />
+            {t("back")}
+          </a>
         }
-        eyebrow="New code"
-        title="Create a QR code"
-        lede={
-          initial
-            ? "The details came with the link. Check them and save; nothing is created until you do."
-            : "Pick a kind, say what it should do, and download it at print size. Dynamic codes can be changed after printing."
-        }
+        title={t("createTitle")}
       />
-      <div className="mt-8">
-        <QrEditor mode="create" baseUrl={baseUrl} initial={initial} />
-      </div>
+      <QrEditor mode="create" baseUrl={baseUrl} initial={initial} />
     </div>
   );
 }
