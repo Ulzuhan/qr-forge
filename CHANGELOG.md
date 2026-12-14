@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.10 — 2026-12-14
+
+- Use the shared KaiCorp header in English, Spanish, French and German. Keep
+  unsaved QR destinations in the editor when switching language or theme.
+
 ## 0.7.9 — 2026-12-08
 
 Dependency updates that Renovate merged after CI passed. No change to

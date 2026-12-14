@@ -240,7 +240,7 @@ func parseIntencion(q url.Values) *intencion {
 }
 
 var plantilla = template.Must(template.New("doc").Parse(
-	`<!doctype html><html lang="en" class="h-full antialiased"><head>
+	`<!doctype html><html lang="en" class="h-full antialiased" data-kc-host="qr-forge"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
