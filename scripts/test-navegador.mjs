@@ -136,6 +136,8 @@ try {
   check("la portada responde", portada.status(), 200);
   check("  con CSP y su nonce", /nonce-/.test(portada.headers()["content-security-policy"] ?? ""), true);
   check("  y ofrece entrar", await pagina.getByRole("link", { name: /sign in/i }).count() > 0, true);
+  check("  el alta usa Account en el idioma actual", await pagina.locator(".access .link-quiet").getAttribute("href"),
+    "https://account.kaicorplabs.com/registro?lang=en");
   // Los estilos, preguntándole al navegador qué aplicó: que el CSS responda 200
   // no distingue Tailwind procesado de su fuente sin generar.
   const borde = await pagina.locator("footer").evaluate((e) => getComputedStyle(e).borderTopWidth);

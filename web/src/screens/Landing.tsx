@@ -12,8 +12,11 @@ const features = [
 ] as const;
 
 function Access({ sessionUrl }: { sessionUrl: string | null }) {
-  const { t } = useText();
+  const { t, lang } = useText();
   const login = "/api/auth/login";
+  const register = new URL("https://account.kaicorplabs.com/registro");
+  register.searchParams.set("lang", lang);
+  if (location.origin === "https://qr.kaicorplabs.com") register.searchParams.set("next", location.origin + "/");
   const state = useLandingSession(sessionUrl, login);
   if (state && state.kind !== "continue")
     return (
@@ -34,7 +37,7 @@ function Access({ sessionUrl }: { sessionUrl: string | null }) {
         {state ? t("continueAs", state.name) : t("enter")} <IconArrowRight size={17} />
       </ButtonLink>
       {!state && (
-        <a className="link-quiet" href="https://auth.kaicorplabs.com/if/flow/enroll-qr-forge/">
+        <a className="link-quiet" href={register.href}>
           {t("request")}
         </a>
       )}
