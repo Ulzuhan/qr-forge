@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-12-14
+
+- Refresh the landing page, dashboard, editor, downloads and scan statistics
+  in English, Spanish, French and German. Localize errors on printed QR links.
+- Compare the current and proposed destinations before updating a dynamic QR.
+  Edit a static QR's title without changing its encoded content.
+- Open KaiCorp Account registration in the selected language. Return to
+  QR-Forge after registration on the hosted service.
+
+Existing printed links keep their destinations and scan history. This release
+uses the same SQLite format and requires no data migration.
+
 ## 0.7.10 — 2026-12-14
 
 - Use the shared KaiCorp header in English, Spanish, French and German. Keep
