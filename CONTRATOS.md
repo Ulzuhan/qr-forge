@@ -155,6 +155,20 @@ Y una diferencia menor, del port: un cuerpo JSON **válido pero que no es un
 objeto** —`null`, `[]`, `"texto"`— se rechaza con 400. La primera versión en Go
 lo dejaba pasar y un PATCH respondía 200 sin cambiar nada; Node ya daba 400.
 
+## Interfaz y enlaces impresos
+
+La portada, el panel, las fichas y el editor comparten el idioma de la
+cabecera (en, es, fr y de). Cambiarlo conserva el formulario. La comparación
+de destinos del editor no envía un PATCH hasta la confirmación. Editar solo
+los metadatos omite el destino o el contenido estático en el PATCH. Sustituir la
+imagen estática requiere una acción explícita y genera otra impresión.
+
+Los errores HTML de `/r/` se sirven sin JavaScript. Admiten `lang` explícito y,
+en su ausencia, usan `Accept-Language` con inglés como alternativa. Las respuestas
+de éxito mantienen el destino, el estado 302 y `Cache-Control: no-store`.
+Se comprueba en `mensajes_test.go` y en el recorrido de navegador que decodifica
+la descarga, cancela y confirma el cambio y vuelve a probar el enlace impreso.
+
 ## Cobertura activa
 
 - Suites HTTP de códigos (61) e intención (12), y back-channel con proveedor sintético firmante.

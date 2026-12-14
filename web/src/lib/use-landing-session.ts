@@ -33,10 +33,7 @@ export function clearLandingSessionSuppression(): void {
   }
 }
 
-export function useLandingSession(
-  sessionUrl: string | null,
-  loginHref: string
-): LandingSessionState | null {
+export function useLandingSession(sessionUrl: string | null, loginHref: string): LandingSessionState | null {
   const [state, setState] = useState<LandingSessionState | null>(null);
 
   useEffect(() => {
@@ -71,10 +68,10 @@ export function useLandingSession(
             name?: string;
             tool_access?: string;
             account_url?: string;
-          } | null
+          } | null,
         ) => {
           if (cancelled || !s?.signed_in) return;
-          const name = String(s.name || "account").slice(0, 40);
+          const name = String(s.name || "KaiCorp Account").slice(0, 40);
           const accountUrl =
             typeof s.account_url === "string" && s.account_url
               ? s.account_url
@@ -90,14 +87,10 @@ export function useLandingSession(
             return;
           }
 
-          if (
-            s.tool_access === "pending" ||
-            s.tool_access === "requestable" ||
-            s.tool_access === "invite_only"
-          ) {
+          if (s.tool_access === "pending" || s.tool_access === "requestable" || s.tool_access === "invite_only") {
             setState({ kind: s.tool_access, name, accountUrl });
           }
-        }
+        },
       )
       .catch(() => {});
 

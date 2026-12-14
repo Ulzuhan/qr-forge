@@ -1,3 +1,4 @@
+import { useText } from "../lib/i18n";
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 /**
@@ -25,12 +26,17 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const { t } = useText();
   return (
     <div className={className}>
       <label htmlFor={id} className="label">
         <span>{label}</span>
-        {required && <span className="req" aria-hidden>*</span>}
-        {optional && <span className="opt">optional</span>}
+        {required && (
+          <span className="req" aria-hidden>
+            *
+          </span>
+        )}
+        {optional && <span className="opt">{t("optional")}</span>}
       </label>
       {children}
       {hint && <p className={`hint ${warn ? "hint-warn" : ""}`}>{hint}</p>}

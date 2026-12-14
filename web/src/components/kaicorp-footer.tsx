@@ -1,85 +1,39 @@
-/* Adaptado para React+Vite a partir de la interfaz compartida. */
-import Link from "../navigation";
+import { useText } from "../lib/i18n";
+import { useNavigation } from "../suite/ToolHeader";
+import catalog from "../suite/catalog.json";
 
-const SERVICES = [
-  { name: "TabUp", url: "https://tabup.kaicorplabs.com", slug: "tabup" },
-  { name: "QR-Forge", url: "https://qr.kaicorplabs.com", slug: "qr-forge" },
-  { name: "DocDrop", url: "https://docdrop.kaicorplabs.com", slug: "docdrop" },
-  { name: "SecretDrop", url: "https://secret.kaicorplabs.com", slug: "secretdrop" },
-  { name: "Pixelforge", url: "https://pixel.kaicorplabs.com", slug: "pixelforge" },
-  { name: "LinkUp", url: "https://link.kaicorplabs.com", slug: "linkup" },
-  { name: "TripPanel", url: "https://trippanel.kaicorplabs.com", slug: "trippanel" },
-];
-
-export function KaiCorpFooter({
-  current,
-  showLinks = false,
-}: {
-  current?: string;
-  showLinks?: boolean;
-}) {
+export function KaiCorpFooter({ current, showLinks = false }: { current: string; showLinks?: boolean }) {
+  const { lang, t } = useText();
+  const { text } = useNavigation();
+  const labs = "https://kaicorplabs.com" + (lang === "en" ? "" : "/" + lang);
+  const services = catalog.services.filter((s) => s.in_switcher || s.slug === "statusdrop");
   return (
-    <footer
-      className="mt-auto border-t px-4 py-5 sm:px-6"
-      style={{
-        borderColor: "var(--kc-line)",
-        background: "var(--kc-bg)",
-        fontFamily: "var(--kc-font-sans)",
-      }}
-    >
-      <div className="mx-auto flex w-full max-w-[74rem] flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
-        <Link
-          href="https://kaicorplabs.com"
-          className="flex items-center gap-2 text-xs transition-opacity hover:opacity-80"
-          style={{ color: "var(--kc-text-2)" }}
-        >
-          <img src="/kaicorp-mark.png" alt="" width={18} height={18} className="block size-[18px]" />
-          <span>
-            Built by{" "}
-            <span style={{ color: "var(--kc-text-1)", fontWeight: 500 }}>KaiCorp Labs</span>
-          </span>
-        </Link>
-
-        {showLinks && (
-          <nav
-            aria-label="KaiCorp Labs services"
-            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs"
-          >
-            {SERVICES.map((s) =>
-              s.slug === current ? (
-                <span key={s.slug} aria-current="page" className="kc-footer-current">
-                  {s.name}
-                </span>
-              ) : (
-                <a
-                  key={s.slug}
-                  href={s.url}
-                  className="transition-colors hover:opacity-100"
-                  style={{ color: "var(--kc-text-2)" }}
-                >
-                  {s.name}
-                </a>
-              )
-            )}
-            <span className="kc-footer-sep" aria-hidden="true">
-              ·
-            </span>
-            <a
-              href="https://account.kaicorplabs.com/"
-              className="transition-colors hover:opacity-100"
-              style={{ color: "var(--kc-text-2)" }}
-            >
-              Account
-            </a>
-            <a
-              href="https://kaicorplabs.com/privacy/"
-              className="transition-colors hover:opacity-100"
-              style={{ color: "var(--kc-text-2)" }}
-            >
-              Privacy
-            </a>
-          </nav>
-        )}
+    <footer className="mt-auto border-t border-line">
+      <div className="container-x qr-footer">
+        <a href={labs + "/"}>
+          <img src="/kaicorp-mark.png" alt="" width={18} height={18} />
+          {t("built")} <strong>KaiCorp Labs</strong>
+        </a>
+        <nav aria-label={text("toolsLabel")}>
+          {showLinks && (
+            <>
+              {services.map((s) =>
+                current === s.slug ? (
+                  <strong key={s.slug} aria-current="page">
+                    {s.name}
+                  </strong>
+                ) : (
+                  <a key={s.slug} href={s.url + (lang === "en" ? "" : "/?lang=" + lang)}>
+                    {s.name}
+                  </a>
+                ),
+              )}
+              <a href={"https://account.kaicorplabs.com/?lang=" + lang}>{text("myAccount")}</a>
+              <a href={labs + "/privacy/"}>{t("privacy")}</a>
+            </>
+          )}
+          <a href="https://github.com/Ulzuhan/qr-forge">{t("source")}</a>
+        </nav>
       </div>
     </footer>
   );

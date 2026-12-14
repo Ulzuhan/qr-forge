@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useText } from "../lib/i18n";
 import { formatDay } from "../lib/format";
 
 type Day = { day: string; count: number };
@@ -25,9 +26,10 @@ export function fillSeries(daily: Day[], since: string, now: Date = new Date()):
 
 const W = 640;
 const H = 190;
-const PAD = { top: 18, right: 8, bottom: 26, left: 34 };
+const PAD = { top: 18, right: 24, bottom: 26, left: 34 };
 
 export function ScanChart({ daily, since }: { daily: Day[]; since: string }) {
+  const { t, lang } = useText();
   const series = useMemo(() => fillSeries(daily, since), [daily, since]);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -48,7 +50,7 @@ export function ScanChart({ daily, since }: { daily: Day[]; since: string }) {
         viewBox={`0 0 ${W} ${H}`}
         className="block h-auto w-full"
         role="img"
-        aria-label={`Scans per day for the last ${series.length} days`}
+        aria-label={t("daily") + " · " + t("period", series.length)}
         onMouseLeave={() => setHover(null)}
       >
         <defs>
@@ -59,8 +61,22 @@ export function ScanChart({ daily, since }: { daily: Day[]; since: string }) {
         </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-line)" strokeDasharray={t === 0 ? undefined : "3 4"} />
-            <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--color-text-3)" fontFamily="var(--font-mono)">
+            <line
+              x1={PAD.left}
+              x2={W - PAD.right}
+              y1={y(t)}
+              y2={y(t)}
+              stroke="var(--color-line)"
+              strokeDasharray={t === 0 ? undefined : "3 4"}
+            />
+            <text
+              x={PAD.left - 8}
+              y={y(t) + 4}
+              textAnchor="end"
+              fontSize="10"
+              fill="var(--color-text-3)"
+              fontFamily="var(--font-mono)"
+            >
               {t}
             </text>
           </g>
@@ -83,12 +99,26 @@ export function ScanChart({ daily, since }: { daily: Day[]; since: string }) {
                   style={{ transition: "fill .15s" }}
                 />
               ) : (
-                <rect x={cx - barW / 2} y={y(0) - 2} width={barW} height={2} rx={1} fill={active ? "var(--color-text-3)" : "var(--color-line-2)"} />
+                <rect
+                  x={cx - barW / 2}
+                  y={y(0) - 2}
+                  width={barW}
+                  height={2}
+                  rx={1}
+                  fill={active ? "var(--color-text-3)" : "var(--color-line-2)"}
+                />
               )}
-              <title>{`${formatDay(d.day)}: ${d.count} scan${d.count === 1 ? "" : "s"}`}</title>
+              <title>{`${formatDay(d.day, lang)}: ${d.count} ${t(d.count === 1 ? "scan" : "scans")}`}</title>
               {(i % labelEvery === 0 || i === series.length - 1) && (
-                <text x={cx} y={H - 8} textAnchor="middle" fontSize="10" fill="var(--color-text-3)" fontFamily="var(--font-mono)">
-                  {formatDay(d.day)}
+                <text
+                  x={cx}
+                  y={H - 8}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fill="var(--color-text-3)"
+                  fontFamily="var(--font-mono)"
+                >
+                  {formatDay(d.day, lang)}
                 </text>
               )}
             </g>
@@ -99,14 +129,29 @@ export function ScanChart({ daily, since }: { daily: Day[]; since: string }) {
             {(() => {
               const d = series[hover];
               const cx = PAD.left + step * hover + step / 2;
-              const label = `${formatDay(d.day)} · ${d.count}`;
+              const label = `${formatDay(d.day, lang)} · ${d.count}`;
               const w = label.length * 6.4 + 16;
               const x = Math.min(Math.max(cx - w / 2, PAD.left), W - PAD.right - w);
               const ty = Math.max(4, y(d.count) - 30);
               return (
                 <>
-                  <rect x={x} y={ty} width={w} height={22} rx={6} fill="var(--color-bg-3)" stroke="var(--color-line-2)" />
-                  <text x={x + w / 2} y={ty + 15} textAnchor="middle" fontSize="11" fill="var(--color-text-1)" fontFamily="var(--font-mono)">
+                  <rect
+                    x={x}
+                    y={ty}
+                    width={w}
+                    height={22}
+                    rx={6}
+                    fill="var(--color-bg-3)"
+                    stroke="var(--color-line-2)"
+                  />
+                  <text
+                    x={x + w / 2}
+                    y={ty + 15}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fill="var(--color-text-1)"
+                    fontFamily="var(--font-mono)"
+                  >
                     {label}
                   </text>
                 </>

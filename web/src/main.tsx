@@ -8,7 +8,8 @@
  * recarga directa funciona porque el servidor las sirve.
  */
 import { ToolHeader, SignIn, useNavigation } from "./suite/ToolHeader";
-import { StrictMode } from "react";
+import { useText } from "./lib/i18n";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 import "./styles.css";
@@ -46,20 +47,28 @@ function Screen() {
 
 function App() {
   const { text, labels } = useNavigation();
+  const { lang, t } = useText();
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    const titles: Record<string, string> = {
+      landing: t("featureDynamic"),
+      dashboard: t("codes"),
+      new: t("createTitle"),
+      notfound: t("missing"),
+    };
+    if (titles[ctx.pagina]) document.title = titles[ctx.pagina] + " — QR-Forge";
+  }, [lang, t]);
   return (
     <ToastProvider>
-      <div className="atmosphere" aria-hidden />
-      <ToolHeader
-        current="qr-forge"
-        showSwitcher={ctx.enlacesPie}
-        signedIn={Boolean(ctx.email)}
-      >
+      <ToolHeader current="qr-forge" languageNote="" showSwitcher={ctx.enlacesPie} signedIn={Boolean(ctx.email)}>
         {ctx.email ? (
           <>
-            <a className="top-action" href="/new" aria-label={text("newQR")}>
-              <IconPlus size={15} />
-              <span>{text("newQR")}</span>
-            </a>
+            {ctx.pagina !== "dashboard" && ctx.pagina !== "new" && (
+              <a className="top-action" href="/new" aria-label={text("newQR")}>
+                <IconPlus size={15} />
+                <span>{text("newQR")}</span>
+              </a>
+            )}
             <KaiCorpAccountMenu labels={labels} email={ctx.email} accountUrl={ctx.cuentaUrl} />
           </>
         ) : (
@@ -81,6 +90,6 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <App />
-    </StrictMode>
+    </StrictMode>,
   );
 }

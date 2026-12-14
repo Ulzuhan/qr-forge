@@ -12,7 +12,7 @@ export function QrTile({
   className,
   size = "md",
   children,
-  placeholder = "Start typing to see the code",
+  placeholder,
 }: {
   value: string;
   label?: string;

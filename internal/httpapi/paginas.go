@@ -194,7 +194,10 @@ func (s *Server) noEncontrado(w http.ResponseWriter, r *http.Request, correo str
 		Footer: strings.TrimSpace(os.Getenv("KAICORP_FOOTER_LINKS")) != ""})
 }
 
-func (s *Server) errorHTML(w http.ResponseWriter, r *http.Request, estado int, titulo, mensaje string) {
+func (s *Server) errorHTML(w http.ResponseWriter, r *http.Request, estado int, textos mensajeError) {
+	idioma := idiomaError(r)
+	w.Header().Set("Content-Language", idioma)
+	w.Header().Add("Vary", "Accept-Language")
 	h := w.Header()
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -204,10 +207,11 @@ func (s *Server) errorHTML(w http.ResponseWriter, r *http.Request, estado int, t
 		return
 	}
 	_ = errorPlantilla.Execute(w, struct {
-		Estado  int
-		Titulo  string
-		Mensaje string
-	}{Estado: estado, Titulo: titulo, Mensaje: mensaje})
+		Estado int
+		Idioma string
+		Volver string
+		textoError
+	}{Estado: estado, Idioma: idioma, Volver: volver[idioma], textoError: textos[idioma]})
 }
 
 func (s *Server) canonica(ruta string) string {
@@ -269,7 +273,7 @@ var plantilla = template.Must(template.New("doc").Parse(
 </body></html>
 `))
 
-var errorPlantilla = template.Must(template.New("error").Parse(`<!doctype html><html lang="en"><head>
+var errorPlantilla = template.Must(template.New("error").Parse(`<!doctype html><html lang="{{.Idioma}}"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -280,20 +284,20 @@ var errorPlantilla = template.Must(template.New("error").Parse(`<!doctype html><
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     min-height: 100svh; display: grid; place-items: center; padding: 24px;
-    background: #0b0d12; color: #ebedf2;
+    background: #090d14; color: #ebedf2;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
   main {
     width: 100%; max-width: 480px; border: 1px solid rgba(255,255,255,0.1);
-    background: #131722; border-radius: 16px; padding: 28px;
+    background: #131a24; border-radius: 16px; padding: 28px;
   }
   .brand { font-size: 13px; color: #9aa3b2; margin-bottom: 12px; }
-  .code { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: #f59e0b; margin-bottom: 8px; }
+  .code { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: #ff8964; margin-bottom: 8px; }
   h1 { font-size: 24px; line-height: 1.2; margin-bottom: 10px; }
   p { font-size: 14px; line-height: 1.6; color: #b7c0cf; margin-bottom: 20px; }
   a {
     display: inline-flex; align-items: center; padding: 10px 16px;
-    border-radius: 10px; background: #ebedf2; color: #0b0d12;
+    border-radius: 10px; background: #ebedf2; color: #090d14;
     font-size: 14px; font-weight: 600; text-decoration: none;
   }
   a:hover { opacity: 0.92; }
@@ -301,7 +305,7 @@ var errorPlantilla = template.Must(template.New("error").Parse(`<!doctype html><
     body { background: #f8fafc; color: #0f172a; }
     main { background: #ffffff; border-color: #e2e8f0; }
     .brand { color: #64748b; }
-    .code { color: #c2410c; }
+    .code { color: #a2320c; }
     p { color: #475569; }
     a { background: #0f172a; color: #ffffff; }
   }
@@ -312,7 +316,7 @@ var errorPlantilla = template.Must(template.New("error").Parse(`<!doctype html><
   <p class="code">HTTP {{.Estado}}</p>
   <h1>{{.Titulo}}</h1>
   <p>{{.Mensaje}}</p>
-  <a href="/">Back to QR-Forge</a>
+  <a href="/?lang={{.Idioma}}">{{.Volver}}</a>
 </main>
 </body></html>
 `))

@@ -16,6 +16,19 @@ npm or browser runtime; Node is needed only to build the frontend and run tests.
 - **Dynamic**: the QR encodes `<public URL>/r/<slug>`, which redirects to the destination and records a minimized scan (date, country, truncated user-agent; never IP or Referer). Edit the destination whenever you like without reprinting anything.
 - **Static**: the QR encodes the content directly (URL, WiFi, email, text). It never touches the app, so there are no statistics — and it keeps working even when the server is down.
 
+## Using the editor
+
+English, Spanish, French and German are available throughout the interface. Choose
+a language in the header or open the home page with `?lang=en`, `?lang=es`,
+`?lang=fr` or `?lang=de`. Switching languages preserves the current draft.
+
+Select a code in the list for a preview and PNG or SVG downloads. A dynamic
+destination change shows both URLs before confirmation. Cancel to keep editing
+without changing the redirect. For a static QR, editing the title or other
+metadata preserves the encoded data. Use **Replace image** to change the saved
+content, then download and print the new image. Existing prints still encode
+the original content.
+
 ## Access
 
 Accounts live in the configured **OIDC provider**, not in a local password

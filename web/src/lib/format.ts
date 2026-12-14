@@ -3,20 +3,12 @@
  * el navegador ya sabe hacer con Intl, y dos espejos de reglas del servidor.
  */
 
-// En inglés a propósito, no en el idioma del navegador. La interfaz entera
-// está en inglés —incluido el «just now» de aquí debajo y el mes de
-// formatDay—, así que con el idioma por omisión un navegador en español
-// mezclaba «hace 5 minutos» bajo una etiqueta «Created». Las fechas
-// absolutas (formatDate/formatDateTime) sí siguen al navegador: una fecha
-// localizada junto a una etiqueta en inglés no se contradice, una frase a
-// medias sí. LinkUp ancla la suya igual.
-const relativo = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
 /** «just now», «3 minutes ago», «yesterday»… Sin cifras negativas ni «in». */
-export function timeAgo(iso: string, now: number = Date.now()): string {
+export function timeAgo(iso: string, now: number = Date.now(), lang = "en", justNow = "just now"): string {
+  const relativo = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
   const diff = Math.max(0, now - new Date(iso).getTime());
   const s = Math.round(diff / 1000);
-  if (s < 45) return "just now";
+  if (s < 45) return justNow;
   const m = Math.round(s / 60);
   if (m < 60) return relativo.format(-m, "minute");
   const h = Math.round(m / 60);
@@ -28,23 +20,24 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   return relativo.format(-Math.round(d / 365), "year");
 }
 
-export function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+export function formatDateTime(iso: string, lang = "en"): string {
+  return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 }
 
-export function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(iso));
+export function formatDate(iso: string, lang = "en"): string {
+  return new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(new Date(iso));
 }
 
 /** Un día «YYYY-MM-DD» de la serie (UTC) como «Sep 15». */
-export function formatDay(day: string): string {
+export function formatDay(day: string, lang = "en"): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
-    .format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat(lang, { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
 }
 
-export function formatNumber(n: number): string {
-  return new Intl.NumberFormat(undefined).format(n);
+export function formatNumber(n: number, lang = "en"): string {
+  return new Intl.NumberFormat(lang).format(n);
 }
 
 /** «ES» → 🇪🇸. El país llega como dos mayúsculas o nada. */
@@ -53,20 +46,24 @@ export function flagEmoji(country: string | null | undefined): string {
   return String.fromCodePoint(...[...country].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
-export function countryName(country: string | null | undefined): string {
-  if (!country || !/^[A-Z]{2}$/.test(country)) return "Unknown";
+export function countryName(country: string | null | undefined, lang = "en", unknown = "Unknown"): string {
+  if (!country || !/^[A-Z]{2}$/.test(country)) return unknown;
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(country) ?? country;
+    return new Intl.DisplayNames([lang], { type: "region" }).of(country) ?? country;
   } catch {
     return country;
   }
 }
 
 /** Un resumen legible del agente de usuario: «iPhone · Safari». */
-export function describeUserAgent(ua: string | null | undefined): string {
-  if (!ua) return "Unknown device";
-  if (/bot|crawl|spider|slurp|curl\/|wget|python-requests|httpclient|facebookexternalhit/i.test(ua)) return "Bot or crawler";
-  let device = "Unknown device";
+export function describeUserAgent(
+  ua: string | null | undefined,
+  unknown = "Unknown device",
+  bot = "Bot or crawler",
+): string {
+  if (!ua) return unknown;
+  if (/bot|crawl|spider|slurp|curl\/|wget|python-requests|httpclient|facebookexternalhit/i.test(ua)) return bot;
+  let device = unknown;
   if (/iPhone/.test(ua)) device = "iPhone";
   else if (/iPad/.test(ua)) device = "iPad";
   else if (/Android/.test(ua)) device = "Android";
@@ -186,10 +183,3 @@ export function parseEmailPayload(payload: string): EmailFields | null {
     return null;
   }
 }
-
-export const STATIC_KIND_LABEL: Record<string, string> = {
-  url: "Link",
-  wifi: "WiFi",
-  email: "Email",
-  text: "Text",
-};

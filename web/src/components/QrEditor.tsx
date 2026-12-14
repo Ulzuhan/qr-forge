@@ -1,11 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { crearQr, editarQr, type Qr, type StaticKind } from "../lib/api";
 import {
   fromLocalInputValue,
   normalizeSlug,
   parseEmailPayload,
   parseWifiPayload,
-  STATIC_KIND_LABEL,
   toLocalInputValue,
   withScheme,
   type WifiFields,
@@ -16,10 +15,25 @@ import { useNavigation } from "../navigation";
 import { Button, ButtonLink } from "../ui/Button";
 import { Field, Input, Switch, Textarea } from "../ui/Field";
 import { Notice } from "../ui/Notice";
-import { Pill } from "../ui/Pill";
+import { Dialog } from "../ui/Dialog";
+import { useText, errorKey, type Key } from "../lib/i18n";
+import { qrMatrix } from "../lib/qr";
+import { TypePill, targetOf } from "./QrCard";
 import { Segmented } from "../ui/Segmented";
 import { flash } from "../ui/Toast";
-import { IconBolt, IconBox, IconCalendar, IconChevron, IconLink, IconMail, IconSparkle, IconTag, IconText, IconWifi } from "../ui/icons";
+import {
+  IconBolt,
+  IconBox,
+  IconCalendar,
+  IconChevron,
+  IconLink,
+  IconMail,
+  IconText,
+  IconWifi,
+  IconArrowRight,
+  IconPrinter,
+  IconShield,
+} from "../ui/icons";
 import { QrTile } from "./QrTile";
 
 /**
@@ -29,10 +43,7 @@ import { QrTile } from "./QrTile";
 export type Initial = { url: string; title: string; from: "linkup" | null };
 
 type Props =
-  | { mode: "create"; baseUrl: string; initial?: Initial | null }
-  | { mode: "edit"; baseUrl: string; qr: Qr };
-
-const GHOST_SLUG = "yourcode";
+  { mode: "create"; baseUrl: string; initial?: Initial | null } | { mode: "edit"; baseUrl: string; qr: Qr };
 
 /**
  * El editor de un código, para crear y para cambiar. A la izquierda el
@@ -40,6 +51,7 @@ const GHOST_SLUG = "yourcode";
  * se escribe. Un dinámico ya creado no cambia nunca de imagen, y aquí se ve.
  */
 export function QrEditor(props: Props) {
+  const { t } = useText();
   const router = useNavigation();
   const editing = props.mode === "edit" ? props.qr : null;
   const initial = props.mode === "create" ? (props.initial ?? null) : null;
@@ -58,22 +70,31 @@ export function QrEditor(props: Props) {
 
   const [destinationUrl, setDestinationUrl] = useState(editing?.destinationUrl ?? initial?.url ?? "");
   const [staticUrl, setStaticUrl] = useState(
-    editing?.staticKind === "url" ? (editing.staticPayload ?? "") : (initial?.url ?? "")
+    editing?.staticKind === "url" ? (editing.staticPayload ?? "") : (initial?.url ?? ""),
   );
   const parsedWifi = editing?.staticKind === "wifi" ? parseWifiPayload(editing.staticPayload ?? "") : null;
   const parsedEmail = editing?.staticKind === "email" ? parseEmailPayload(editing.staticPayload ?? "") : null;
-  const [wifi, setWifi] = useState<WifiFields>(parsedWifi ?? { ssid: "", password: "", security: "WPA", hidden: false });
+  const [wifi, setWifi] = useState<WifiFields>(
+    parsedWifi ?? { ssid: "", password: "", security: "WPA", hidden: false },
+  );
   const [email, setEmail] = useState(parsedEmail ?? { to: "", subject: "", body: "" });
   const [text, setText] = useState(editing?.staticKind === "text" ? (editing.staticPayload ?? "") : "");
   // Un payload guardado que no se deja leer se edita tal cual, sin inventarle campos.
-  const rawMode = Boolean(editing && editing.type === "static" &&
-    ((editing.staticKind === "wifi" && !parsedWifi) || (editing.staticKind === "email" && !parsedEmail)));
+  const rawMode = Boolean(
+    editing &&
+    editing.type === "static" &&
+    ((editing.staticKind === "wifi" && !parsedWifi) || (editing.staticKind === "email" && !parsedEmail)),
+  );
   const [rawPayload, setRawPayload] = useState(editing?.staticPayload ?? "");
 
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Key | null>(null);
+  const [review, setReview] = useState(false);
+  const [replaceImage, setReplaceImage] = useState(false);
+  const locked = editing?.type === "static" && !replaceImage;
 
   const staticPayload = useMemo(() => {
+    if (locked) return editing?.staticPayload ?? "";
     if (rawMode) return rawPayload;
     switch (kind) {
       case "url":
@@ -85,449 +106,473 @@ export function QrEditor(props: Props) {
       case "text":
         return text;
     }
-  }, [rawMode, rawPayload, kind, staticUrl, wifi, email, text]);
+  }, [locked, editing, rawMode, rawPayload, kind, staticUrl, wifi, email, text]);
 
   const slug = normalizeSlug(customSlug);
   const previewValue =
     type === "dynamic"
       ? editing
         ? shortUrl(props.baseUrl, editing.id)
-        : shortUrl(props.baseUrl, slug || GHOST_SLUG)
+        : slug
+          ? shortUrl(props.baseUrl, slug)
+          : "https://example.com/"
       : staticPayload;
   const previewExact = type === "static" || Boolean(editing) || slug.length > 0;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const dynamic = type === "dynamic";
+  const next = withScheme(destinationUrl);
+  const changed =
+    editing && (dynamic ? next !== editing.destinationUrl : !locked && staticPayload !== editing.staticPayload);
+  const tooLong = useMemo(() => Boolean(previewValue && !qrMatrix(previewValue)), [previewValue]);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || review) return;
     setError(null);
+    if (!title.trim()) return setError("invalid");
+    if (dynamic && !/^https?:\/\//i.test(next)) return setError("invalidUrl");
+    if (dynamic && customSlug.trim() && !slug) return setError("invalidSlug");
+    if (tooLong) return setError("tooLong");
+    if (changed) setReview(true);
+    else void save();
+  };
+  async function save() {
+    if (busy) return;
     setBusy(true);
     try {
+      const body: Record<string, unknown> = { title: title.trim() };
+      if (description.trim() || editing) body.description = description.trim() || null;
+      if (campaign.trim() || editing) body.campaign = campaign.trim() || null;
+      if (expiresAt !== toLocalInputValue(editing?.expiresAt)) body.expiresAt = fromLocalInputValue(expiresAt);
       if (editing) {
-        const body: Record<string, unknown> = {
-          title: title.trim(),
-          description: description.trim() || null,
-          campaign: campaign.trim() || null,
-          expiresAt: fromLocalInputValue(expiresAt),
-        };
-        if (editing.type === "dynamic") body.destinationUrl = destinationUrl.trim();
-        else body.staticPayload = staticPayload;
+        if (changed) {
+          if (dynamic) body.destinationUrl = next;
+          else body.staticPayload = staticPayload;
+        }
         await editarQr(editing.id, body);
-        flash({ tone: "ok", title: "Changes saved" });
-        router.push(`/${editing.id}`);
-        return;
+        flash({ tone: "ok", title: t("saved") });
+        router.push("/" + editing.id);
+      } else {
+        body.type = type;
+        if (dynamic) {
+          body.destinationUrl = next;
+          if (slug) body.customSlug = slug;
+        } else {
+          body.staticKind = kind;
+          body.staticPayload = staticPayload;
+        }
+        const { id } = await crearQr(body);
+        flash({ tone: "ok", title: t("createdCode"), body: t(dynamic ? "unchanged" : "staticLock") });
+        router.push("/" + id);
       }
-      const body: Record<string, unknown> = { title: title.trim(), type };
-      if (description.trim()) body.description = description.trim();
-      if (campaign.trim()) body.campaign = campaign.trim();
-      if (type === "dynamic" && slug) body.customSlug = slug;
-      const expiry = fromLocalInputValue(expiresAt);
-      if (expiry) body.expiresAt = expiry;
-      if (type === "dynamic") body.destinationUrl = destinationUrl.trim();
-      else {
-        body.staticKind = kind;
-        body.staticPayload = staticPayload;
-      }
-      const { id } = await crearQr(body);
-      flash({
-        tone: "ok",
-        title: "Code created",
-        body: type === "dynamic" ? "Download it, print it, and change the destination whenever you like." : "Download it and print it. The content is in the image.",
-      });
-      router.push(`/${id}`);
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorKey(err));
       setBusy(false);
+      setReview(false);
     }
-  };
-
-  const optionsOpen = Boolean(campaign || expiresAt);
-
+  }
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_23rem]">
-      <div className="space-y-5">
-        {initial?.from === "linkup" && (
-          <Notice tone="info" className="animate-fade">
-            This link is already dynamic in LinkUp: the code encodes it as-is, and its destination is changed there.
-            Switch to Dynamic only if you want scan statistics of its own; every scan will also count as a click in
-            LinkUp.
-          </Notice>
-        )}
-
-        {/* ── Tipo ── */}
-        {editing ? null : (
-          <section className="panel animate-rise">
+    <>
+      <form onSubmit={submit} className="editor">
+        <div className="editor-fields space-y-4">
+          {initial?.from === "linkup" && <Notice tone="info">{t("noteLink")}</Notice>}
+          {!editing && (
+            <Segmented<"dynamic" | "static">
+              label={t("kind")}
+              className="code-kind"
+              value={type}
+              onChange={(v) => {
+                setType(v);
+                setError(null);
+              }}
+              options={[
+                {
+                  value: "dynamic",
+                  icon: <IconBolt size={21} />,
+                  label: (
+                    <span>
+                      <b>{t("dynamic")}</b>
+                      <small>{t("kindDyn")}</small>
+                    </span>
+                  ),
+                },
+                {
+                  value: "static",
+                  icon: <IconBox size={21} />,
+                  label: (
+                    <span>
+                      <b>{t("static")}</b>
+                      <small>{t("kindStat")}</small>
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          )}
+          <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">
-                <IconSparkle size={18} />
-                What kind of code?
+                {dynamic ? <IconLink size={18} /> : <IconBox size={18} />}
+                {t(dynamic ? "destination" : "content")}
               </h2>
+              {editing && <TypePill qr={editing} />}
             </div>
-            <div className="panel-body grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Kind of code">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={type === "dynamic"}
-                className="choice"
-                onClick={() => setType("dynamic")}
-              >
-                <span className="choice-icon">
-                  <IconBolt size={20} />
-                </span>
-                <span>
-                  <span className="block font-semibold">Dynamic</span>
-                  <span className="mt-1 block text-sm leading-relaxed text-text-2">
-                    Encodes a short link on this server. Change the destination any time, count scans, pause it.
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={type === "static"}
-                className="choice choice-cyan"
-                onClick={() => setType("static")}
-              >
-                <span className="choice-icon">
-                  <IconBox size={20} />
-                </span>
-                <span>
-                  <span className="block font-semibold">Static</span>
-                  <span className="mt-1 block text-sm leading-relaxed text-text-2">
-                    The content goes straight into the image. Works offline and forever; nothing is tracked.
-                  </span>
-                </span>
-              </button>
+            <div className="panel-body space-y-4">
+              {editing?.type === "static" && (
+                <div className="space-y-3">
+                  {locked && (
+                    <div className="current-url">
+                      <span className="label">{t("fixed")}</span>
+                      <code>{targetOf(editing)}</code>
+                    </div>
+                  )}
+                  <Notice tone={locked ? "plain" : "warn"}>{t(locked ? "staticLock" : "reprint")}</Notice>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setReplaceImage(!replaceImage);
+                      setError(null);
+                    }}
+                  >
+                    <IconPrinter size={16} />
+                    {t(locked ? "replace" : "cancel")}
+                  </Button>
+                </div>
+              )}
+              {dynamic && (
+                <>
+                  {editing && (
+                    <div className="current-url">
+                      <span className="label">{t("current")}</span>
+                      <code dir="ltr">{editing.destinationUrl}</code>
+                    </div>
+                  )}
+                  <Field id="destinationUrl" label={t(editing ? "proposed" : "destinationUrl")} required>
+                    <Input
+                      id="destinationUrl"
+                      name="destinationUrl"
+                      type="url"
+                      inputMode="url"
+                      mono
+                      required
+                      maxLength={2000}
+                      placeholder="https://example.com"
+                      value={destinationUrl}
+                      onChange={(e) => setDestinationUrl(e.target.value)}
+                      onBlur={() => setDestinationUrl(next)}
+                    />
+                  </Field>
+                </>
+              )}
+              {!dynamic && !locked && (
+                <>
+                  {!editing && (
+                    <Segmented<StaticKind>
+                      label={t("content")}
+                      value={kind}
+                      onChange={setKind}
+                      className="w-full static-types"
+                      options={[
+                        { value: "url", label: t("url"), icon: <IconLink size={15} /> },
+                        { value: "wifi", label: t("wifi"), icon: <IconWifi size={15} /> },
+                        { value: "email", label: t("email"), icon: <IconMail size={15} /> },
+                        { value: "text", label: t("text"), icon: <IconText size={15} /> },
+                      ]}
+                    />
+                  )}
+                  {rawMode && (
+                    <Field id="rawPayload" label={t("encoded")} required>
+                      <Textarea
+                        id="rawPayload"
+                        mono
+                        required
+                        rows={5}
+                        value={rawPayload}
+                        onChange={(e) => setRawPayload(e.target.value)}
+                      />
+                    </Field>
+                  )}
+                  {!rawMode && kind === "url" && (
+                    <Field id="staticUrl" label="URL" required>
+                      <Input
+                        id="staticUrl"
+                        name="staticUrl"
+                        type="url"
+                        inputMode="url"
+                        mono
+                        required
+                        placeholder="https://example.com"
+                        value={staticUrl}
+                        onChange={(e) => setStaticUrl(e.target.value)}
+                        onBlur={() => setStaticUrl((v) => withScheme(v))}
+                      />
+                    </Field>
+                  )}
+                  {type === "static" && !rawMode && kind === "wifi" && (
+                    <div className="space-y-4">
+                      <Field id="wifiSsid" label={t("network")} required>
+                        <Input
+                          id="wifiSsid"
+                          required
+                          autoComplete="off"
+                          placeholder="cafe-guests"
+                          value={wifi.ssid}
+                          onChange={(e) => setWifi({ ...wifi, ssid: e.target.value })}
+                        />
+                      </Field>
+                      <div>
+                        <span className="label">{t("security")}</span>
+                        <Segmented<WifiFields["security"]>
+                          label={t("security")}
+                          value={wifi.security}
+                          onChange={(security) => setWifi({ ...wifi, security })}
+                          className="w-full"
+                          options={[
+                            { value: "WPA", label: "WPA / WPA2" },
+                            { value: "WEP", label: "WEP" },
+                            { value: "nopass", label: t("openNetwork") },
+                          ]}
+                        />
+                      </div>
+                      <Field
+                        id="wifiPassword"
+                        label={t("password")}
+                        required={wifi.security !== "nopass"}
+                        hint={wifi.security === "nopass" ? undefined : t("passwordNote")}
+                      >
+                        <Input
+                          id="wifiPassword"
+                          type="password"
+                          mono
+                          autoComplete="off"
+                          spellCheck={false}
+                          required={wifi.security !== "nopass"}
+                          disabled={wifi.security === "nopass"}
+
+                          value={wifi.security === "nopass" ? "" : wifi.password}
+                          onChange={(e) => setWifi({ ...wifi, password: e.target.value })}
+                        />
+                      </Field>
+                      <Switch
+                        id="wifiHidden"
+                        checked={wifi.hidden}
+                        onChange={(hidden) => setWifi({ ...wifi, hidden })}
+                        label={t("hidden")}
+                      />
+                    </div>
+                  )}
+
+                  {type === "static" && !rawMode && kind === "email" && (
+                    <div className="space-y-4">
+                      <Field id="emailTo" label={t("to")} required>
+                        <Input
+                          id="emailTo"
+                          type="email"
+                          required
+                          placeholder="hello@example.com"
+                          value={email.to}
+                          onChange={(e) => setEmail({ ...email, to: e.target.value })}
+                        />
+                      </Field>
+                      <Field id="emailSubject" label={t("subject")} optional>
+                        <Input
+                          id="emailSubject"
+                          value={email.subject}
+                          onChange={(e) => setEmail({ ...email, subject: e.target.value })}
+                        />
+                      </Field>
+                      <Field id="emailBody" label={t("message")} optional>
+                        <Textarea
+                          id="emailBody"
+                          rows={3}
+                          value={email.body}
+                          onChange={(e) => setEmail({ ...email, body: e.target.value })}
+                        />
+                      </Field>
+                    </div>
+                  )}
+
+                  {!rawMode && kind === "text" && (
+                    <Field id="textContent" label={t("text")} required hint={text.length + " / 2000"}>
+                      <Textarea
+                        id="textContent"
+                        required
+                        rows={4}
+                        maxLength={2000}
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
+              <Field id="title" label={t("title")} required hint={t("titleHint")}>
+                <Input
+                  id="title"
+                  name="title"
+                  required
+                  maxLength={100}
+                  placeholder={t("titleExample")}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </Field>
             </div>
           </section>
-        )}
-
-        {/* ── Contenido ── */}
-        <section className="panel animate-rise [animation-delay:60ms]">
-          <div className="panel-head">
-            <h2 className="panel-title">
-              {type === "dynamic" ? <IconLink size={18} /> : <IconBox size={18} />}
-              {type === "dynamic" ? "Where it points" : "What it encodes"}
-            </h2>
-            {editing && (
-              <Pill tone={editing.type === "dynamic" ? "ember" : "cyan"}>
-                {editing.type === "dynamic" ? <IconBolt /> : <IconBox />}
-                {editing.type === "dynamic" ? "Dynamic" : `Static · ${STATIC_KIND_LABEL[editing.staticKind ?? ""] ?? "Static"}`}
-              </Pill>
-            )}
-          </div>
-          <div className="panel-body space-y-5">
-            {type === "static" && !editing && (
-              <Segmented<StaticKind>
-                label="Content type"
-                value={kind}
-                onChange={setKind}
-                className="w-full"
-                options={[
-                  { value: "url", label: "Link", icon: <IconLink size={15} /> },
-                  { value: "wifi", label: "WiFi", icon: <IconWifi size={15} /> },
-                  { value: "email", label: "Email", icon: <IconMail size={15} /> },
-                  { value: "text", label: "Text", icon: <IconText size={15} /> },
-                ]}
-              />
-            )}
-
-            {type === "dynamic" && (
-              <Field
-                id="destinationUrl"
-                label="Destination URL"
-                required
-                hint={
-                  editing
-                    ? "Every copy already printed starts pointing here the moment you save."
-                    : "You can change this any time. The printed code stays the same."
-                }
-                warn={Boolean(editing)}
-              >
-                <Input
-                  id="destinationUrl"
-                  name="destinationUrl"
-                  type="url"
-                  inputMode="url"
-                  mono
-                  required
-                  autoFocus={!editing && !initial}
-                  placeholder="https://example.com/spring-menu"
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  onBlur={() => setDestinationUrl((v) => withScheme(v))}
-                />
-              </Field>
-            )}
-
-            {type === "static" && rawMode && (
-              <Field
-                id="rawPayload"
-                label="Encoded content"
-                required
-                hint="This content could not be read as structured fields, so it is edited as-is. Changing it changes the code itself."
-                warn
-              >
-                <Textarea id="rawPayload" mono required rows={5} value={rawPayload} onChange={(e) => setRawPayload(e.target.value)} />
-              </Field>
-            )}
-
-            {type === "static" && !rawMode && kind === "url" && (
-              <Field
-                id="staticUrl"
-                label="URL"
-                required
-                hint={editing ? "Changing this changes the code itself: anything already printed keeps the old link." : "Encoded directly into the image. No redirect, nothing tracked."}
-                warn={Boolean(editing)}
-              >
-                <Input
-                  id="staticUrl"
-                  name="staticUrl"
-                  type="url"
-                  inputMode="url"
-                  mono
-                  required
-                  placeholder="https://example.com"
-                  value={staticUrl}
-                  onChange={(e) => setStaticUrl(e.target.value)}
-                  onBlur={() => setStaticUrl((v) => withScheme(v))}
-                />
-              </Field>
-            )}
-
-            {type === "static" && !rawMode && kind === "wifi" && (
-              <div className="space-y-4">
-                {editing && <Notice tone="warn">Changing these changes the code itself. Anything already printed keeps the old network.</Notice>}
-                <Field id="wifiSsid" label="Network name (SSID)" required>
-                  <Input
-                    id="wifiSsid"
-                    required
-                    autoComplete="off"
-                    placeholder="cafe-guests"
-                    value={wifi.ssid}
-                    onChange={(e) => setWifi({ ...wifi, ssid: e.target.value })}
-                  />
-                </Field>
-                <div>
-                  <span className="label">Security</span>
-                  <Segmented<WifiFields["security"]>
-                    label="Security"
-                    value={wifi.security}
-                    onChange={(security) => setWifi({ ...wifi, security })}
-                    className="w-full"
-                    options={[
-                      { value: "WPA", label: "WPA / WPA2" },
-                      { value: "WEP", label: "WEP" },
-                      { value: "nopass", label: "Open" },
-                    ]}
-                  />
-                </div>
+          <details
+            className="panel group"
+            open={Boolean(editing?.campaign || editing?.description || editing?.expiresAt) || undefined}
+          >
+            <summary className="panel-head cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+              <span className="panel-title">
+                <IconCalendar size={18} />
+                {t("more")}
+              </span>
+              <IconChevron size={18} className="group-open:rotate-180" />
+            </summary>
+            <div className="panel-body grid gap-4 sm:grid-cols-2">
+              {dynamic && !editing && (
                 <Field
-                  id="wifiPassword"
-                  label="Password"
-                  required={wifi.security !== "nopass"}
-                  hint={wifi.security === "nopass" ? "An open network has no password." : "Shown in clear on purpose, so you can check it before printing."}
+                  id="customSlug"
+                  className="sm:col-span-2"
+                  label={t("slug")}
+                  optional
+                  hint={slug ? shortUrl(props.baseUrl, slug) : t("slugHint")}
                 >
                   <Input
-                    id="wifiPassword"
-                    type="text"
+                    id="customSlug"
                     mono
+                    maxLength={40}
+                    placeholder="forma"
                     autoComplete="off"
                     spellCheck={false}
-                    required={wifi.security !== "nopass"}
-                    disabled={wifi.security === "nopass"}
-                    placeholder={wifi.security === "nopass" ? "" : "the network password"}
-                    value={wifi.security === "nopass" ? "" : wifi.password}
-                    onChange={(e) => setWifi({ ...wifi, password: e.target.value })}
+                    value={customSlug}
+                    onChange={(e) => setCustomSlug(e.target.value)}
                   />
                 </Field>
-                <Switch id="wifiHidden" checked={wifi.hidden} onChange={(hidden) => setWifi({ ...wifi, hidden })} label="Hidden network (SSID not broadcast)" />
-              </div>
-            )}
-
-            {type === "static" && !rawMode && kind === "email" && (
-              <div className="space-y-4">
-                {editing && <Notice tone="warn">Changing these changes the code itself. Anything already printed keeps the old address.</Notice>}
-                <Field id="emailTo" label="To" required>
-                  <Input
-                    id="emailTo"
-                    type="email"
-                    required
-                    placeholder="hello@example.com"
-                    value={email.to}
-                    onChange={(e) => setEmail({ ...email, to: e.target.value })}
-                  />
-                </Field>
-                <Field id="emailSubject" label="Subject" optional>
-                  <Input id="emailSubject" placeholder="Booking request" value={email.subject} onChange={(e) => setEmail({ ...email, subject: e.target.value })} />
-                </Field>
-                <Field id="emailBody" label="Message" optional>
-                  <Textarea id="emailBody" rows={3} placeholder="Hi! I'd like to…" value={email.body} onChange={(e) => setEmail({ ...email, body: e.target.value })} />
-                </Field>
-              </div>
-            )}
-
-            {type === "static" && !rawMode && kind === "text" && (
-              <Field
-                id="textContent"
-                label="Text"
-                required
-                hint={
-                  <span className="flex justify-between gap-4">
-                    <span>{editing ? "Changing this changes the code itself." : "An address, a note, a serial number, instructions."}</span>
-                    <span className="tabular-nums">{text.length} / 2000</span>
-                  </span>
-                }
-                warn={Boolean(editing)}
-              >
-                <Textarea id="textContent" required rows={5} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+              )}
+              <Field id="description" label={t("description")} optional>
+                <Input
+                  id="description"
+                  maxLength={300}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
               </Field>
-            )}
-
-            {type === "static" && !rawMode && kind !== "text" && staticPayload && (
-              <p className="hint break-all">
-                Encoded as <code className="rounded bg-bg-3 px-1.5 py-0.5 text-[0.75rem] text-text-2">{staticPayload}</code>
-              </p>
-            )}
-          </div>
-        </section>
-
-        {/* ── Detalles ── */}
-        <section className="panel animate-rise [animation-delay:120ms]">
+              <Field id="campaign" label={t("campaign")} optional>
+                <Input
+                  id="campaign"
+                  maxLength={100}
+                  value={campaign}
+                  onChange={(e) => setCampaign(e.target.value)}
+                />
+              </Field>
+              <Field
+                id="expiresAt"
+                className="sm:col-span-2"
+                label={t("expires")}
+                optional
+                hint={t(dynamic ? "expiryDyn" : "expiryStat")}
+              >
+                <Input
+                  id="expiresAt"
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                />
+              </Field>
+            </div>
+          </details>
+        </div>
+        <aside className="panel editor-preview">
           <div className="panel-head">
             <h2 className="panel-title">
-              <IconTag size={18} />
-              How you'll recognize it
+              <IconPrinter size={18} />
+              {t(previewExact ? "preview" : "example")}
             </h2>
           </div>
-          <div className="panel-body space-y-5">
-            <Field id="title" label="Title" required hint="Only for you: it is not printed and not shown to anyone who scans.">
-              <Input
-                id="title"
-                name="title"
-                required
-                maxLength={100}
-                placeholder={type === "static" && kind === "wifi" ? "Guest WiFi at the counter" : "Spring menu · table cards"}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </Field>
-            <Field id="description" label="Description" optional>
-              <Input
-                id="description"
-                maxLength={300}
-                placeholder="Where it's printed, who asked for it, what to remember"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
+          <div className="preview-paper drafting">
+            <QrTile
+              value={tooLong ? "" : previewValue}
+              label={t("preview")}
+              placeholder={t(tooLong ? "tooLong" : "placeholder")}
+            />
           </div>
-        </section>
-
-        {/* ── Opciones ── */}
-        <details className="panel group animate-rise [animation-delay:180ms]" open={optionsOpen || undefined}>
-          <summary className="panel-head cursor-pointer list-none select-none flex-nowrap [&::-webkit-details-marker]:hidden">
-            <span className="panel-title min-w-0">
-              <IconCalendar size={18} className="flex-none" />
-              <span className="flex-none">More options</span>
-              <span className="min-w-0 truncate text-xs font-normal text-text-3">
-                campaign, {type === "dynamic" && !editing ? "custom slug, " : ""}expiry
-              </span>
-            </span>
-            <IconChevron size={18} className="flex-none text-text-3 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="panel-body grid gap-5 sm:grid-cols-2">
-            <Field id="campaign" label="Campaign tag" optional hint="A word to group codes: flyer-spring-2026.">
-              <Input id="campaign" maxLength={100} placeholder="spring-2026" value={campaign} onChange={(e) => setCampaign(e.target.value)} />
-            </Field>
-            {type === "dynamic" && !editing && (
-              <Field
-                id="customSlug"
-                label="Custom slug"
-                optional
-                hint={
-                  slug ? (
-                    <>
-                      Will be printed as <span className="font-mono text-text-2">{shortUrl(props.baseUrl, slug)}</span>
-                      {slug !== customSlug.trim() && " (normalized)"}
-                    </>
-                  ) : (
-                    "Letters, numbers and dashes, up to 40. Leave it empty for a random 7-character slug."
-                  )
-                }
-              >
-                <Input id="customSlug" mono maxLength={40} placeholder="spring-menu" autoComplete="off" spellCheck={false} value={customSlug} onChange={(e) => setCustomSlug(e.target.value)} />
-              </Field>
+          <div className="panel-body">
+            {dynamic && previewExact && (
+              <>
+                <span className="label">{t("printed")}</span>
+                <code className="text-sm">{previewValue}</code>
+              </>
             )}
-            <Field
-              id="expiresAt"
-              label="Expires"
-              optional
-              className={type === "dynamic" && !editing ? "sm:col-span-2" : ""}
-              hint={
-                type === "dynamic"
-                  ? "After this moment the short link answers 410 Gone. Leave it empty to never expire."
-                  : "Only marks the code as expired here. The printed image keeps working on its own."
-              }
-            >
-              <Input id="expiresAt" type="datetime-local" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-            </Field>
+            <p className="hint">
+              {t(
+                dynamic
+                  ? editing
+                    ? "unchanged"
+                    : previewExact
+                      ? "exact"
+                      : "autoSlug"
+                  : locked || !editing
+                    ? "staticLock"
+                    : "reprint",
+              )}
+            </p>
           </div>
-        </details>
-
-        {error && (
-          <Notice tone="danger" className="animate-fade">
-            {error}
-          </Notice>
+        </aside>
+        <div className="editor-actions">
+          {(error || tooLong) && (
+            <Notice tone="danger" className="mb-4">
+              {t(tooLong ? "tooLong" : (error ?? "failure"))}
+            </Notice>
+          )}
+          <div className="flex flex-wrap gap-2 justify-end">
+            <ButtonLink href={editing ? "/" + editing.id : "/"} variant="ghost">
+              {t("cancel")}
+            </ButtonLink>
+            <Button type="submit" variant="primary" loading={busy && !review} disabled={busy || tooLong}>
+              {t(changed ? "compare" : editing ? "save" : "create")}
+              <IconArrowRight size={16} />
+            </Button>
+          </div>
+        </div>
+      </form>
+      <Dialog
+        open={review}
+        title={t(dynamic ? "change" : "replace")}
+        onClose={() => {
+          if (!busy) setReview(false);
+        }}
+        footer={
+          <>
+            <Button disabled={busy} variant="ghost" onClick={() => setReview(false)}>
+              {t("cancel")}
+            </Button>
+            <Button variant="primary" loading={busy} onClick={save}>
+              {t("confirm")}
+            </Button>
+          </>
+        }
+      >
+        {dynamic ? (
+          <div className="review-destinations">
+            <span>{t("current")}</span>
+            <code tabIndex={0} dir="ltr">
+              {editing?.destinationUrl}
+            </code>
+            <span>{t("proposed")}</span>
+            <code tabIndex={0} dir="ltr">
+              {next}
+            </code>
+            <Notice tone="ember">{t("warning")}</Notice>
+            <p className="hint flex gap-2 items-center">
+              <IconShield size={16} />
+              {t("unchanged")}
+            </p>
+          </div>
+        ) : (
+          <Notice tone="warn">{t("reprint")}</Notice>
         )}
-
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-          <ButtonLink href={editing ? `/${editing.id}` : "/"} variant="ghost">
-            Cancel
-          </ButtonLink>
-          <Button type="submit" variant="primary" size="lg" loading={busy} className="sm:min-w-44">
-            {!busy && (editing ? <IconBolt size={18} /> : <IconSparkle size={18} />)}
-            {editing ? "Save changes" : "Create QR"}
-          </Button>
-        </div>
-      </div>
-
-      {/* ── Vista previa ── */}
-      <aside className="animate-rise [animation-delay:200ms] lg:sticky lg:top-20">
-        <div className="panel p-4 sm:p-5">
-          <p className="eyebrow">{editing ? "Your code" : "Preview"}</p>
-          <QrTile
-            className="mt-4"
-            value={previewValue}
-            label="Preview of the QR code"
-            placeholder={type === "static" ? "Fill in the content to see the code" : "Enter a destination to see the code"}
-          >
-            {previewValue && (
-              <p className="mt-3 break-all text-center font-mono text-[11px] leading-snug text-ink/60">{previewValue}</p>
-            )}
-          </QrTile>
-          <PreviewNotes type={type} exact={previewExact} editing={Boolean(editing)} />
-        </div>
-      </aside>
-    </form>
-  );
-}
-
-function PreviewNotes({ type, exact, editing }: { type: "dynamic" | "static"; exact: boolean; editing: boolean }): ReactNode {
-  const items =
-    type === "dynamic"
-      ? editing
-        ? ["This image never changes, whatever you edit.", "Only the destination behind it moves.", "Disable it any time to stop the redirect."]
-        : exact
-          ? ["This is the exact code you'll get, if the slug is free.", "Destination and title can change later.", "Scans are counted from the first one."]
-          : ["The final code appears when you save: the slug is picked then.", "Or choose a custom slug in More options to see it now.", "Destination and title can change later."]
-      : ["This is exactly what gets printed.", "It works without this server, forever.", "There are no scan statistics for static codes."];
-  return (
-    <ul className="mt-4 space-y-2 text-xs leading-relaxed text-text-2">
-      {items.map((t) => (
-        <li key={t} className="flex gap-2">
-          <span className={`mt-[7px] size-1.5 flex-none rounded-full ${type === "dynamic" ? "bg-ember" : "bg-cyan"}`} aria-hidden />
-          {t}
-        </li>
-      ))}
-    </ul>
+      </Dialog>
+    </>
   );
 }

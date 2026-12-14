@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useText } from "../lib/i18n";
 import { IconCheck, IconCopy } from "../ui/icons";
 
 type State = "idle" | "copied" | "blocked";
@@ -39,6 +40,7 @@ export function CopyField({
   mono?: boolean;
   className?: string;
 }) {
+  const { t } = useText();
   const { state, copy } = useCopy(value);
   const input = useRef<HTMLInputElement>(null);
   const onCopy = async () => {
@@ -61,17 +63,17 @@ export function CopyField({
           type="button"
           onClick={onCopy}
           className={`btn btn-icon ${state === "copied" ? "btn-primary" : "btn-secondary"}`}
-          aria-label={state === "copied" ? "Copied" : `Copy ${label}`}
-          title="Copy"
+          aria-label={state === "copied" ? t("copied") : t("copy") + " " + label}
+          title={t("copy")}
         >
           {state === "copied" ? <IconCheck size={18} /> : <IconCopy size={18} />}
         </button>
       </div>
       <p className="hint" aria-live="polite">
-        {state === "copied" && <span className="text-ok">Copied to your clipboard.</span>}
+        {state === "copied" && <span className="text-ok">{t("copied")}</span>}
         {state === "blocked" && (
           <span className="text-warn">
-            Your browser blocked the clipboard. The text is selected: press {isMac ? "⌘C" : "Ctrl+C"} to copy it.
+            {t("blocked")}. {t("manually", isMac ? "⌘C" : "Ctrl+C")}
           </span>
         )}
       </p>
@@ -80,14 +82,15 @@ export function CopyField({
 }
 
 export function CopyButton({ text, label, size = "sm" }: { text: string; label: string; size?: "sm" | "md" }) {
+  const { t } = useText();
   const { state, copy } = useCopy(text);
   return (
     <button
       type="button"
       onClick={copy}
       className={`btn btn-icon btn-${size} ${state === "copied" ? "btn-primary" : state === "blocked" ? "btn-danger" : "btn-ghost"}`}
-      aria-label={state === "copied" ? "Copied" : state === "blocked" ? "Clipboard blocked" : label}
-      title={state === "blocked" ? "Your browser blocked the clipboard" : label}
+      aria-label={state === "copied" ? t("copied") : state === "blocked" ? t("blocked") : label}
+      title={state === "blocked" ? t("blocked") : label}
     >
       {state === "copied" ? <IconCheck size={16} /> : <IconCopy size={16} />}
     </button>
