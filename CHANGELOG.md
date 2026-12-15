@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2026-12-15
+
+- Remember the selected language and theme when opening KaiCorp Account and
+  switching between hosted tools. Keep sign-in URLs and session handling
+  unchanged.
+
 ## 0.8.0 — 2026-12-14
 
 - Refresh the landing page, dashboard, editor, downloads and scan statistics
