@@ -6,7 +6,7 @@ export function KaiCorpFooter({ current, showLinks = false }: { current: string;
   const { lang, t } = useText();
   const { text } = useNavigation();
   const labs = "https://kaicorplabs.com" + (lang === "en" ? "" : "/" + lang);
-  const services = catalog.services.filter((s) => s.in_switcher || s.slug === "statusdrop");
+  const services = catalog.services.filter((s) => s.in_switcher);
   return (
     <footer className="mt-auto border-t border-line">
       <div className="container-x qr-footer">
@@ -23,7 +23,7 @@ export function KaiCorpFooter({ current, showLinks = false }: { current: string;
                     {s.name}
                   </strong>
                 ) : (
-                  <a key={s.slug} href={s.url + (lang === "en" ? "" : "/?lang=" + lang)}>
+                  <a key={s.slug} href={s.app_path ? s.url + s.app_path + "?lang=" + lang : s.url + (lang === "en" ? "" : "/?lang=" + lang)}>
                     {s.name}
                   </a>
                 ),
