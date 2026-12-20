@@ -15,6 +15,8 @@
 - Protect edits, pauses and deletes against stale tabs using optional
   `If-Match` checks. Keep unsaved changes available for comparison.
 - Report counts of scans dropped when the analytics queue is full.
+- Ship the static Go server and TLS roots without Alpine or a shell.
+  Keep UID and GID 10001, the data volume and the built-in health check.
 
 ## 0.8.2 — 2026-12-16
 

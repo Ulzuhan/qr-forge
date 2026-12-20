@@ -16,6 +16,11 @@ a private tmpfs and `no-new-privileges`. Go initializes a genuinely empty
 SQLite database; an existing database is validated, never reset. Foreign
 application databases are rejected. Node is used only in the asset build stage.
 
+The runtime has no shell. Use the Compose `env_file` setting or Docker's
+`--env-file` to pass configuration directly. Remove any legacy `sh -c`
+command override and keep the default `qrforge` command. Run
+`docker compose exec qr-forge qrforge health` for a manual health check.
+
 ## Reverse proxy
 
 Only trust proxy headers supplied by your controlled ingress. Replace or strip
