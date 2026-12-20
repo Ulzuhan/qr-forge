@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-20
+
 - Keep active printed links responsive during dashboard queries using a
   separate read-only WAL connection. Keep the current schema and one writer.
 - Skip HEAD requests, detected preloads and known previews in scan totals
