@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -21,13 +24,50 @@ func isoPtr(t *time.Time) any {
 	return iso(*t)
 }
 
-func qrJSON(q store.QR) map[string]any {
+func camposQR(q store.QR) map[string]any {
 	return map[string]any{
 		"id": q.ID, "userId": q.UserID, "type": q.Type,
 		"destinationUrl": q.DestinationURL, "staticPayload": q.StaticPayload,
 		"staticKind": q.StaticKind, "title": q.Title, "description": q.Description,
 		"campaign": q.Campaign, "isActive": q.IsActive, "expiresAt": isoPtr(q.ExpiresAt),
 		"createdAt": iso(q.CreatedAt), "updatedAt": iso(q.UpdatedAt),
+	}
+}
+
+// El formato de SQLite tiene precisión de segundos. Dos cambios dentro
+// del mismo segundo pueden tener updatedAt idéntico. La revisión incluye
+// todos los campos editables y queda fuera de los enlaces públicos.
+func revisionQR(campos map[string]any) string {
+	// camposQR únicamente genera textos, booleanos y nulos.
+	b, err := json.Marshal(campos)
+	if err != nil {
+		panic(err)
+	}
+	digest := sha256.Sum256(b)
+	return hex.EncodeToString(digest[:])
+}
+
+func qrJSON(q store.QR) map[string]any {
+	datos := camposQR(q)
+	datos["revision"] = revisionQR(datos)
+	return datos
+}
+
+func condicionQR(r *http.Request) store.CondicionQR {
+	valores := r.Header.Values("If-Match")
+	if len(valores) == 0 {
+		return nil
+	}
+	return func(q store.QR) bool {
+		etag := `"` + revisionQR(camposQR(q)) + `"`
+		for _, v := range valores {
+			for parte := range strings.SplitSeq(v, ",") {
+				if candidato := strings.TrimSpace(parte); candidato == "*" || candidato == etag {
+					return true
+				}
+			}
+		}
+		return false
 	}
 }
 
@@ -206,7 +246,9 @@ func (s *Server) verQR(w http.ResponseWriter, r *http.Request) {
 		s.noEncontradoJSON(w, err)
 		return
 	}
-	escribirJSON(w, http.StatusOK, map[string]any{"qr": qrJSON(*qr)})
+	datos := qrJSON(*qr)
+	w.Header().Set("ETag", strconv.Quote(datos["revision"].(string)))
+	escribirJSON(w, http.StatusOK, map[string]any{"qr": datos})
 }
 
 func (s *Server) noEncontradoJSON(w http.ResponseWriter, err error) {
@@ -246,7 +288,7 @@ func (s *Server) editarQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var c store.Cambios
+	c := store.Cambios{Condicion: condicionQR(r)}
 	if v, hay := cuerpo["title"]; hay {
 		t, ok := v.(string)
 		if !ok || strings.TrimSpace(t) == "" || len([]rune(t)) > 100 {
@@ -320,7 +362,12 @@ func (s *Server) editarQR(w http.ResponseWriter, r *http.Request) {
 		c.StaticPayload = &payload
 	}
 
-	if err := s.almacen.ActualizarQR(ctx, id, u.ID, c); err != nil {
+	actual, err := s.almacen.ActualizarQR(ctx, id, u.ID, c)
+	if err != nil {
+		if errors.Is(err, store.ErrModificado) {
+			errorJSON(w, http.StatusPreconditionFailed, "QR changed")
+			return
+		}
 		if errors.Is(err, store.ErrNoEncontrado) {
 			errorJSON(w, http.StatusNotFound, "QR not found")
 			return
@@ -328,7 +375,13 @@ func (s *Server) editarQR(w http.ResponseWriter, r *http.Request) {
 		errorJSON(w, http.StatusInternalServerError, "Failed to update QR")
 		return
 	}
-	escribirJSON(w, http.StatusOK, map[string]any{"ok": true})
+	resultado := map[string]any{"ok": true}
+	if c.Condicion != nil {
+		revision := revisionQR(camposQR(*actual))
+		resultado["revision"] = revision
+		w.Header().Set("ETag", strconv.Quote(revision))
+	}
+	escribirJSON(w, http.StatusOK, resultado)
 }
 
 func (s *Server) borrarQR(w http.ResponseWriter, r *http.Request) {
@@ -341,7 +394,11 @@ func (s *Server) borrarQR(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := contextoBreve(r)
 	defer cancel()
-	if err := s.almacen.BorrarQR(ctx, r.PathValue("id"), u.ID); err != nil {
+	if err := s.almacen.BorrarQR(ctx, r.PathValue("id"), u.ID, condicionQR(r)); err != nil {
+		if errors.Is(err, store.ErrModificado) {
+			errorJSON(w, http.StatusPreconditionFailed, "QR changed")
+			return
+		}
 		if errors.Is(err, store.ErrNoEncontrado) {
 			errorJSON(w, http.StatusNotFound, "QR not found")
 			return
@@ -378,12 +435,17 @@ func (s *Server) estadisticas(w http.ResponseWriter, r *http.Request) {
 	}
 	recientes := make([]map[string]any, 0, len(e.Recent))
 	for _, x := range e.Recent {
-		recientes = append(recientes, map[string]any{"id": x.ID, "country": x.Country,
-			"userAgent": x.UserAgent, "scannedAt": iso(x.ScannedAt)})
+		// También para los escaneos anteriores al cambio de privacidad.
+		var agente *string
+		if x.UserAgent != nil {
+			agente = resumenAgente(*x.UserAgent)
+		}
+		recientes = append(recientes, map[string]any{"id": x.ID, "country": paisConocido(x.Country),
+			"userAgent": agente, "scannedAt": iso(x.ScannedAt)})
 	}
 	escribirJSON(w, http.StatusOK, map[string]any{
 		"qr": qrJSON(e.QR), "total": e.Total, "daily": dias,
-		"countries": paises, "recent": recientes,
+		"countries": paises, "countryCount": e.CountryCount, "recent": recientes,
 		// El periodo de la serie viaja con ella: el rótulo y el promedio del
 		// gráfico usan ESTE dato y no su propio recorte.
 		"dailySince": iso(e.Desde), "dailyDays": int(store.VentanaEstadisticas.Hours() / 24),

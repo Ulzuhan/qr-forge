@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"fmt"
 	"math/big"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 // ErrCuota y ErrSlugOcupado son los dos rechazos que la API traduce a 507 y 409.
 var (
 	ErrCuota       = errors.New("cuota de QR alcanzada")
+	ErrModificado  = errors.New("el QR se modificó")
 	ErrSlugOcupado = errors.New("slug ya ocupado")
 )
 
@@ -152,9 +152,8 @@ func (s *Store) ListarQR(ctx context.Context, userID string) ([]QRConCuenta, err
 	filas, err := s.db.QueryContext(ctx,
 		`SELECT q.id, q.user_id, q.type, q.destination_url, q.static_payload, q.static_kind,
 		 q.title, q.description, q.campaign, q.is_active, q.expires_at, q.created_at, q.updated_at,
-		 COUNT(s.id) AS scan_count
-		 FROM qr_codes q LEFT JOIN qr_scans s ON s.qr_id = q.id
-		 WHERE q.user_id = ? GROUP BY q.id ORDER BY q.created_at DESC`, userID)
+		 (SELECT COUNT(*) FROM qr_scans s WHERE s.qr_id = q.id) AS scan_count
+		 FROM qr_codes q WHERE q.user_id = ? ORDER BY q.created_at DESC, q.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +184,14 @@ func (s *Store) ListarQR(ctx context.Context, userID string) ([]QRConCuenta, err
 
 // QRDelDueno: un QR ajeno responde igual que uno inexistente.
 func (s *Store) QRDelDueno(ctx context.Context, id, userID string) (*QR, error) {
+	return qrDelDueno(ctx, s.db, id, userID)
+}
+
+func qrDelDueno(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id, userID string) (*QR, error) {
 	var q QR
-	fila := s.db.QueryRowContext(ctx, `SELECT `+columnasQR+` FROM qr_codes WHERE id = ? AND user_id = ?`, id, userID)
+	fila := db.QueryRowContext(ctx, `SELECT `+columnasQR+` FROM qr_codes WHERE id = ? AND user_id = ?`, id, userID)
 	if err := escanearQR(&q, fila); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNoEncontrado
@@ -196,15 +201,38 @@ func (s *Store) QRDelDueno(ctx context.Context, id, userID string) (*QR, error) 
 	return &q, nil
 }
 
-// QRPorSlug es la consulta pública del redirect: sin dueño y sin sesión.
-func (s *Store) QRPorSlug(ctx context.Context, slug string) (*QR, error) {
-	var q QR
-	fila := s.db.QueryRowContext(ctx, `SELECT `+columnasQR+` FROM qr_codes WHERE id = ?`, slug)
-	if err := escanearQR(&q, fila); err != nil {
+// OrigenQR identifica el código en el momento de leer el enlace. Si se borra
+// y se reutiliza el slug, la cola no debe escribir en otra cuenta.
+type OrigenQR struct {
+	ID, UserID string
+	Creado     int64
+}
+
+// Redireccion contiene solo lo que necesita el enlace impreso.
+type Redireccion struct {
+	OrigenQR
+	Type           string
+	DestinationURL *string
+	IsActive       bool
+	ExpiresAt      *time.Time
+}
+
+// QRPorSlug consulta el estado confirmado en cada visita, sin caché de destinos.
+func (s *Store) QRPorSlug(ctx context.Context, slug string) (*Redireccion, error) {
+	var q Redireccion
+	var expira sql.NullInt64
+	var activo int
+	fila := s.impresos.QueryRowContext(ctx, `SELECT id, user_id, created_at, type, destination_url, is_active, expires_at FROM qr_codes WHERE id = ?`, slug)
+	if err := fila.Scan(&q.ID, &q.UserID, &q.Creado, &q.Type, &q.DestinationURL, &activo, &expira); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNoEncontrado
 		}
 		return nil, err
+	}
+	q.IsActive = activo != 0
+	if expira.Valid {
+		t := deSegundos(expira.Int64)
+		q.ExpiresAt = &t
 	}
 	return &q, nil
 }
@@ -212,6 +240,7 @@ func (s *Store) QRPorSlug(ctx context.Context, slug string) (*QR, error) {
 // Cambios son los campos que PATCH puede tocar. Un puntero nil significa «no
 // venía en el cuerpo»; un puntero a nil interior, «ponlo a null».
 type Cambios struct {
+	Condicion      CondicionQR
 	Title          *string
 	Description    **string
 	Campaign       **string
@@ -221,7 +250,7 @@ type Cambios struct {
 	StaticPayload  *string
 }
 
-func (s *Store) ActualizarQR(ctx context.Context, id, userID string, c Cambios) error {
+func (s *Store) ActualizarQR(ctx context.Context, id, userID string, c Cambios) (*QR, error) {
 	sets := []string{"updated_at = ?"}
 	args := []any{segundos(s.now().UTC())}
 	if c.Title != nil {
@@ -256,27 +285,47 @@ func (s *Store) ActualizarQR(ctx context.Context, id, userID string, c Cambios) 
 		sets = append(sets, "static_payload = ?")
 		args = append(args, *c.StaticPayload)
 	}
-	args = append(args, id, userID)
-	res, err := s.db.ExecContext(ctx,
-		fmt.Sprintf(`UPDATE qr_codes SET %s WHERE id = ? AND user_id = ?`, strings.Join(sets, ", ")), args...)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNoEncontrado
-	}
-	return nil
+	return s.modificarQR(ctx, id, userID, c.Condicion, "UPDATE qr_codes SET "+strings.Join(sets, ", "), args...)
 }
 
-func (s *Store) BorrarQR(ctx context.Context, id, userID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM qr_codes WHERE id = ? AND user_id = ?`, id, userID)
+// CondicionQR se evalúa sobre la fila del propietario dentro de la misma
+// transacción que guarda o borra. Las visitas no modifican esa fila.
+type CondicionQR func(QR) bool
+
+func (s *Store) BorrarQR(ctx context.Context, id, userID string, condicion CondicionQR) error {
+	_, err := s.modificarQR(ctx, id, userID, condicion, "DELETE FROM qr_codes")
+	return err
+}
+
+func (s *Store) modificarQR(ctx context.Context, id, userID string, condicion CondicionQR, operacion string, args ...any) (*QR, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNoEncontrado
+	defer tx.Rollback()
+	if condicion != nil {
+		q, err := qrDelDueno(ctx, tx, id, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !condicion(*q) {
+			return nil, ErrModificado
+		}
 	}
-	return nil
+	// RETURNING evita que otra edición se cuele entre el cambio y la lectura
+	// de la versión que verá el navegador al volver a pulsar pausa o activar.
+	query := operacion + " WHERE id = ? AND user_id = ? RETURNING " + columnasQR
+	var q QR
+	if err := escanearQR(&q, tx.QueryRowContext(ctx, query, append(args, id, userID)...)); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNoEncontrado
+		}
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &q, nil
 }
 
 func boolAEntero(b bool) int {
@@ -286,13 +335,31 @@ func boolAEntero(b bool) int {
 	return 0
 }
 
-// RegistrarEscaneo anota un escaneo. No guarda IP ni Referer: el destino no
-// necesita saberlos y guardarlos convertiría la analítica en un registro de
-// visitas de personas concretas.
-func (s *Store) RegistrarEscaneo(ctx context.Context, qrID string, userAgent, pais *string) error {
-	_, err := s.db.ExecContext(ctx,
+// Visita lleva a la cola la hora de la solicitud, incluso si el consumidor
+// termina de escribir después de la medianoche UTC.
+type Visita struct {
+	OrigenQR
+	Instante        time.Time
+	UserAgent, Pais *string
+}
+
+// RegistrarEscaneo comprueba el origen y escribe en una sola sentencia.
+// Editar un destino después de la visita no invalida esa visita.
+func (s *Store) RegistrarEscaneo(ctx context.Context, v Visita) error {
+	resultado, err := s.db.ExecContext(ctx,
 		`INSERT INTO qr_scans (qr_id, ip, user_agent, referer, country, scanned_at)
-		 VALUES (?, NULL, ?, NULL, ?, ?)`,
-		qrID, userAgent, pais, segundos(s.now().UTC()))
-	return err
+		 SELECT id, NULL, ?, NULL, ?, ? FROM qr_codes
+		 WHERE id = ? AND user_id = ? AND created_at = ? AND type = 'dynamic'`,
+		v.UserAgent, v.Pais, segundos(v.Instante), v.ID, v.UserID, v.Creado)
+	if err != nil {
+		return err
+	}
+	n, err := resultado.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNoEncontrado
+	}
+	return nil
 }

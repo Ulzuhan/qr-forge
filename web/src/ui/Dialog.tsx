@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useText } from "../lib/i18n";
 import { IconX } from "./icons";
 
@@ -23,6 +23,7 @@ export function Dialog({
 }) {
   const { t } = useText();
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const el = ref.current;
@@ -35,7 +36,7 @@ export function Dialog({
     <dialog
       ref={ref}
       className="dialog"
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -46,7 +47,7 @@ export function Dialog({
     >
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">
-          <h2 id="dialog-title" className="text-xl">
+          <h2 id={titleId} className="text-xl">
             {title}
           </h2>
           <button

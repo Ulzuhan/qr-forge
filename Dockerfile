@@ -29,23 +29,19 @@ COPY --from=assets /app/internal/web/dist ./internal/web/dist
 # reconstruirlo igual desde otro directorio.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/qrforge ./cmd/qrforge
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
-ENV HOSTNAME=0.0.0.0 PORT=3459 QRFORGE_DB_PATH=/data/qrforge.db
-# Alpine con CA y shell: la shell la usa el `command` del compose para cargar el
-# fichero de entorno, y las CA hacen falta para hablar con el proveedor por
-# HTTPS. uid 10001 fijo, como el resto de imágenes propias.
-#
-# El upgrade recoge los arreglos de Alpine publicados después de la base (así
-# llegaron busybox 1.37.0-r32 y OpenSSL 3.5.10-r0). Solo sirve si esta capa no
-# sale de caché: la acción de CI construye la etapa runtime siempre de cero
-# (no-cache-filters: runtime).
-RUN apk -U upgrade --no-cache \
- && apk add --no-cache ca-certificates \
- && addgroup -S -g 10001 qrforge && adduser -S -u 10001 -G qrforge qrforge \
- && mkdir /data && chmod 0700 /data && chown qrforge:qrforge /data
-# El binario y nada más. La interfaz va embebida con go:embed, así que aquí no
-# hay node, ni npm, ni node_modules, ni Playwright, ni navegadores: no queda
-# nada que retirar después, al revés que en la imagen de Node.
+# Conserva el usuario y los permisos de los volúmenes existentes. El binario
+# estático y su sonda no necesitan gestor de paquetes, shell ni BusyBox.
+RUN mkdir -p /rootfs/etc /rootfs/data /rootfs/home/qrforge /rootfs/tmp \
+ && printf 'qrforge:x:10001:10001:QR-Forge:/home/qrforge:/sbin/nologin\n' > /rootfs/etc/passwd \
+ && printf 'qrforge:x:10001:\n' > /rootfs/etc/group \
+ && chown 10001:10001 /rootfs/data /rootfs/home/qrforge \
+ && chmod 0700 /rootfs/data && chmod 1777 /rootfs/tmp
+
+FROM scratch AS runtime
+ENV PATH=/usr/local/bin HOSTNAME=0.0.0.0 PORT=3459 QRFORGE_DB_PATH=/data/qrforge.db
+COPY --from=build /rootfs/ /
+# TLS para el proveedor de identidad.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/qrforge /usr/local/bin/qrforge
 USER qrforge
 EXPOSE 3459

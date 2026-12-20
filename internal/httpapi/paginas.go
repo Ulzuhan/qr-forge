@@ -14,15 +14,16 @@ import (
 // html/template: ni una variable de entorno rara ni un título con comillas
 // pueden salirse de su atributo.
 type datos struct {
-	Pagina      string
-	Titulo      string
-	Descripcion string
-	Canonica    string
-	Imagen      string
-	NoIndex     bool
-	Nonce       string
-	JS          string
-	CSS         []string
+	Idioma   string
+	Pagina   string
+	Titulo   string
+	Meta     metadatosQR
+	Canonica string
+	Imagen   string
+	NoIndex  bool
+	Nonce    string
+	JS       string
+	CSS      []string
 	// Lo que el navegador necesita saber y no puede deducir: quién es, a dónde
 	// apunta la cuenta, cuál es la URL impresa y qué QR se está mirando.
 	Email      string
@@ -37,11 +38,6 @@ type datos struct {
 	IntentFrom  string
 }
 
-const (
-	tituloPorDefecto = "QR-Forge — dynamic QR codes you keep control of"
-	descripcion      = "Print the code once and change where it points forever after. Scans counted by day and country — never IP, never referrer. Self-hosted and open source."
-)
-
 func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 	sessionURL, sessionOrigin := s.sesionURL()
 	politica, nonce := csp(sessionOrigin)
@@ -54,23 +50,37 @@ func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// El HTML es privado: enseña el correo de quien entra y sus códigos.
 	h.Set("Cache-Control", "no-store")
+	// Una ficha abierta antes de pasar por la portada también necesita un
+	// idioma inicial. La preferencia guardada sigue en manos de la cabecera.
+	d.Idioma = idiomaPeticion(r)
 	d.Nonce = nonce
 	d.JS, d.CSS = s.recursos.JS, s.recursos.CSS
 	d.CuentaURL = cuentaURL()
 	d.SessionURL = sessionURL
 	d.PublicURL = s.publicURL
 	d.Footer = strings.TrimSpace(os.Getenv("KAICORP_FOOTER_LINKS")) != ""
-	if d.Titulo == "" {
-		d.Titulo = tituloPorDefecto
-	}
-	if d.Descripcion == "" {
-		d.Descripcion = descripcion
+	d.Meta = metadatos[d.Idioma]
+	h.Set("Content-Language", d.Idioma)
+	h.Add("Vary", "Accept-Language")
+	estado := http.StatusOK
+	switch d.Pagina {
+	case "new":
+		d.Titulo = d.Meta.Nuevo + " — QR-Forge"
+	case "notfound":
+		d.Titulo = d.Meta.Ausente + " — QR-Forge"
+		estado = http.StatusNotFound
+	case "dashboard":
+		d.Titulo = d.Meta.Codigos + " — QR-Forge"
+	case "landing":
+		d.Titulo = d.Meta.Portada
 	}
 	if s.publicURL != "" && d.Canonica != "" {
 		d.Imagen = s.publicURL + "/og.jpg"
 	}
-	w.WriteHeader(http.StatusOK)
-	_ = plantilla.Execute(w, d)
+	w.WriteHeader(estado)
+	if r.Method != http.MethodHead {
+		_ = plantilla.Execute(w, d)
+	}
 }
 
 func urlExternaValida(nombre string) (string, string) {
@@ -130,7 +140,7 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 	if u != nil {
 		pantalla, correo = "dashboard", u.Email
 	}
-	s.documento(w, r, datos{Pagina: pantalla, Email: correo, Canonica: s.canonica("/")})
+	s.documento(w, r, datos{Pagina: pantalla, Email: correo, Canonica: s.canonica("/"), NoIndex: u != nil})
 }
 
 func (s *Server) paginaNueva(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +149,7 @@ func (s *Server) paginaNueva(w http.ResponseWriter, r *http.Request) {
 		aLogin(w, r)
 		return
 	}
-	d := datos{Pagina: "new", Email: u.Email, NoIndex: true, Titulo: "New QR — QR-Forge"}
+	d := datos{Pagina: "new", Email: u.Email, NoIndex: true}
 	// La intención la valida el servidor. Una inválida se ignora en silencio:
 	// es un enlace que llega de fuera, no una petición de quien entra.
 	if intent := parseIntencion(r.URL.Query()); intent != nil {
@@ -177,25 +187,11 @@ func (s *Server) paginaDeQR(w http.ResponseWriter, r *http.Request, pantalla str
 }
 
 func (s *Server) noEncontrado(w http.ResponseWriter, r *http.Request, correo string) {
-	sessionURL, sessionOrigin := s.sesionURL()
-	politica, nonce := csp(sessionOrigin)
-	h := w.Header()
-	h.Set("Content-Security-Policy", politica)
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusNotFound)
-	if r.Method == http.MethodHead {
-		return
-	}
-	_ = plantilla.Execute(w, datos{Pagina: "notfound", Email: correo, Nonce: nonce,
-		JS: s.recursos.JS, CSS: s.recursos.CSS, Titulo: "Not found — QR-Forge",
-		Descripcion: descripcion, NoIndex: true, CuentaURL: cuentaURL(),
-		SessionURL: sessionURL, PublicURL: s.publicURL,
-		Footer: strings.TrimSpace(os.Getenv("KAICORP_FOOTER_LINKS")) != ""})
+	s.documento(w, r, datos{Pagina: "notfound", Email: correo, NoIndex: true})
 }
 
 func (s *Server) errorHTML(w http.ResponseWriter, r *http.Request, estado int, textos mensajeError) {
-	idioma := idiomaError(r)
+	idioma := idiomaPeticion(r)
 	w.Header().Set("Content-Language", idioma)
 	w.Header().Add("Vary", "Accept-Language")
 	h := w.Header()
@@ -244,25 +240,25 @@ func parseIntencion(q url.Values) *intencion {
 }
 
 var plantilla = template.Must(template.New("doc").Parse(
-	`<!doctype html><html lang="en" class="h-full antialiased" data-kc-host="qr-forge"><head>
+	`<!doctype html><html lang="{{.Idioma}}" class="h-full antialiased" data-kc-host="qr-forge"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <script nonce="{{.Nonce}}">(function(){try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=s;}}catch(_){}})();</script>
 <title>{{.Titulo}}</title>
-<meta name="description" content="{{.Descripcion}}">
+<meta name="description" content="{{.Meta.Descripcion}}">
 {{if .NoIndex}}<meta name="robots" content="noindex, nofollow">{{end}}
 {{if .Canonica}}<link rel="canonical" href="{{.Canonica}}">
 <meta property="og:url" content="{{.Canonica}}">{{end}}
-<meta property="og:title" content="{{.Titulo}}">
-<meta property="og:description" content="{{.Descripcion}}">
+<meta property="og:title" content="{{.Meta.Portada}}">
+<meta property="og:description" content="{{.Meta.Descripcion}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="QR-Forge">
-<meta property="og:locale" content="en_US">
+<meta property="og:locale" content="{{.Meta.Locale}}">
 {{if .Imagen}}<meta property="og:image" content="{{.Imagen}}">
 <meta property="og:image:width" content="760">
 <meta property="og:image:height" content="475">
-<meta property="og:image:alt" content="QR-Forge: one printed code whose destination is being changed">
+<meta property="og:image:alt" content="{{.Meta.Imagen}}">
 {{end}}<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/kaicorp-mark.png">
 {{range .CSS}}<link rel="stylesheet" href="{{.}}">

@@ -36,8 +36,12 @@ func TestAlPararSeEscribeLoQueQuedabaEnLaCola(t *testing.T) {
 	}
 	// Tres escaneos encolados y NADIE consumiendo: es el estado en el que queda
 	// el proceso cuando llega la señal de parada.
+	qr, err := almacen.QRPorSlug(ctx, slug)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 3; i++ {
-		s.escaneos <- escaneo{QrID: slug}
+		s.escaneos <- store.Visita{OrigenQR: qr.OrigenQR, Instante: time.Now()}
 	}
 	d := s.DrenarEscaneos(5 * time.Second)
 	if d.Escritos != 3 || d.Fallidos != 0 || d.Pendientes != 0 {
@@ -63,9 +67,9 @@ func TestAlPararSeEscribeLoQueQuedabaEnLaCola(t *testing.T) {
 // peor que no registrar nada.
 func TestUnaEscrituraFallidaNoSeCuentaComoEscrita(t *testing.T) {
 	almacen, servidor, _, _ := banco(t)
-	// Un escaneo de un QR que no existe: la clave foránea lo rechaza. Es un
+	// Un escaneo de un QR que no existe. El almacén lo rechaza. Es un
 	// fallo de escritura de verdad, no simulado.
-	servidor.escaneos <- escaneo{QrID: "no-existe"}
+	servidor.escaneos <- store.Visita{OrigenQR: store.OrigenQR{ID: "no-existe"}}
 	d := servidor.DrenarEscaneos(5 * time.Second)
 	if d.Escritos != 0 || d.Fallidos != 1 {
 		t.Fatalf("una escritura rechazada se contó mal: %+v", d)
@@ -81,7 +85,7 @@ func TestUnaEscrituraFallidaNoSeCuentaComoEscrita(t *testing.T) {
 func TestConElPlazoAgotadoLoQueQuedaSeCuentaComoPendiente(t *testing.T) {
 	_, servidor, _, _ := banco(t)
 	for i := 0; i < 20; i++ {
-		servidor.escaneos <- escaneo{QrID: "no-existe"}
+		servidor.escaneos <- store.Visita{OrigenQR: store.OrigenQR{ID: "no-existe"}}
 	}
 	// Plazo ya vencido al entrar: el primer intento falla, el contexto está
 	// agotado y el resto se declara pendiente en vez de reintentarse.
@@ -137,12 +141,12 @@ func TestUnaEscrituraBloqueadaSeCortaAlParar(t *testing.T) {
 	dentro := make(chan struct{})
 	// Una escritura que sólo termina cuando su contexto muere: es exactamente
 	// lo que hace una consulta esperando por la única conexión de SQLite.
-	servidor.escribirEscaneo = func(ctx context.Context, _ string, _, _ *string) error {
+	servidor.escribirEscaneo = func(ctx context.Context, _ store.Visita) error {
 		close(dentro)
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	servidor.escaneos <- escaneo{QrID: slug}
+	servidor.escaneos <- store.Visita{OrigenQR: store.OrigenQR{ID: slug}}
 
 	ctx, parar := context.WithCancel(context.Background())
 	salio := make(chan struct{})

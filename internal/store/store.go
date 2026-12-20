@@ -8,10 +8,9 @@
 //     estadísticas al usar `strftime(..., 'unixepoch')`. Los milisegundos del
 //     almacén de SecretDrop NO se trasladan aquí: cambiarían el significado de
 //     cada fila ya escrita.
-//   - Un solo escritor y una sola conexión. Es un proceso, y con SQLite eso
-//     evita la mitad de los problemas antes de tenerlos. A cambio hay que no
-//     dejar filas abiertas mientras se lanza otra consulta: bloquearía el pool
-//     contra sí mismo.
+//   - Una conexión de gestión con un único escritor. Los QR impresos tienen
+//     una conexión independiente de solo lectura al mismo WAL. Cada consulta
+//     ve el último destino confirmado aunque el panel esté contando escaneos.
 //   - Una base que ya existe NUNCA se reinicializa. Se valida y, si no encaja,
 //     se rechaza con un diagnóstico que no filtra su contenido.
 package store
@@ -22,6 +21,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -42,8 +42,9 @@ var requeridas = map[string][]string{
 }
 
 type Store struct {
-	db  *sql.DB
-	now func() time.Time
+	db       *sql.DB
+	impresos *sql.DB
+	now      func() time.Time
 }
 
 // Open abre la base, aplica los ajustes por conexión y la prepara. Crea el
@@ -58,7 +59,7 @@ func Open(ruta string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("no se pudo abrir la base: %w", err)
 	}
-	// Un escritor, una conexión: simplicidad primero.
+	// Las sesiones, el panel y las escrituras comparten esta conexión.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
@@ -70,10 +71,41 @@ func Open(ruta string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	s.impresos, err = abrirLector(db)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("no se pudo preparar el lector de QR impresos: %w", err)
+	}
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// Usar el fichero resuelto por SQLite también cubre rutas relativas y espacios.
+// mode=ro evita crear otra base. El lector necesita el WAL para ver las ediciones.
+func abrirLector(db *sql.DB) (*sql.DB, error) {
+	var ruta string
+	if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&ruta); err != nil {
+		return nil, err
+	}
+	uri := url.URL{Scheme: "file", Path: ruta, RawQuery: "mode=ro&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_pragma=query_only(1)"}
+	lector, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	lector.SetMaxOpenConns(1)
+	lector.SetMaxIdleConns(1)
+	if err := comprobarAjustes(lector); err != nil {
+		lector.Close()
+		return nil, err
+	}
+	var soloLectura int
+	if err := lector.QueryRow("PRAGMA query_only").Scan(&soloLectura); err != nil || soloLectura != 1 {
+		lector.Close()
+		return nil, errors.New("el lector de códigos requiere query_only")
+	}
+	return lector, nil
+}
+
+func (s *Store) Close() error { return errors.Join(s.impresos.Close(), s.db.Close()) }
 
 // AhoraCon inyecta el reloj. Sólo para pruebas: el TTL y la retención se miden
 // en horas y días, y esperarlas de verdad no prueba nada.
@@ -100,7 +132,7 @@ func (s *Store) preparar() error {
 		if _, err := s.db.Exec(esquema); err != nil {
 			return fmt.Errorf("no se pudo crear el esquema: %w", err)
 		}
-		return s.comprobarAjustes()
+		return comprobarAjustes(s.db)
 	}
 	if propias == 0 {
 		return errors.New("la base tiene tablas que no son de QR-Forge; no se escribe encima de una base ajena")
@@ -112,7 +144,7 @@ func (s *Store) preparar() error {
 	if err := s.validar(); err != nil {
 		return err
 	}
-	return s.comprobarAjustes()
+	return comprobarAjustes(s.db)
 }
 
 // validar comprueba que están las columnas que se usan. El mensaje nombra la
@@ -153,16 +185,16 @@ func (s *Store) validar() error {
 // puestos. Pedirlos en el DSN y no comprobarlos deja la puerta a un driver que
 // los ignore en silencio; foreign_keys apagado no falla, simplemente deja de
 // borrar en cascada.
-func (s *Store) comprobarAjustes() error {
+func comprobarAjustes(db *sql.DB) error {
 	var fk int
-	if err := s.db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil {
+	if err := db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil {
 		return err
 	}
 	if fk != 1 {
 		return errors.New("foreign_keys quedó apagado: las cascadas de borrado no funcionarían")
 	}
 	var modo string
-	if err := s.db.QueryRow("PRAGMA journal_mode").Scan(&modo); err != nil {
+	if err := db.QueryRow("PRAGMA journal_mode").Scan(&modo); err != nil {
 		return err
 	}
 	if !strings.EqualFold(modo, "wal") {
@@ -177,8 +209,7 @@ func (s *Store) comprobarAjustes() error {
 //
 // Es CARA y recorre la base entera. Va en la validación del despliegue y en
 // mantenimiento —`qrforge verificar`—, nunca en el healthcheck: ahí se
-// ejecutaría cada treinta segundos ocupando la única conexión que tiene toda
-// la aplicación.
+// ejecutaría cada treinta segundos ocupando la conexión de gestión.
 func (s *Store) Integridad(ctx context.Context) error {
 	var resultado string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&resultado); err != nil {
@@ -204,14 +235,14 @@ func (s *Store) Integridad(ctx context.Context) error {
 func (s *Store) Vivo(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	var uno int
-	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM qr_codes LIMIT 1`).Scan(&uno)
-	// Sin filas es perfectamente sano: la tabla existe y se pudo leer, que es
-	// justo lo que se está preguntando.
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+	for _, db := range []*sql.DB{s.impresos, s.db} {
+		var uno int
+		err := db.QueryRowContext(ctx, `SELECT 1 FROM qr_codes LIMIT 1`).Scan(&uno)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // segundos y deSegundos son la frontera con el disco. Todo lo demás en Go usa

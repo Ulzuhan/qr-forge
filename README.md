@@ -13,8 +13,8 @@ npm or browser runtime; Node is needed only to build the frontend and run tests.
 
 ![One printed QR, its destination changed from the summer menu to the autumn menu without reprinting anything](assets/screenshot.jpg)
 
-- **Dynamic**: the QR encodes `<public URL>/r/<slug>`, which redirects to the destination and records a minimized scan (date, country, truncated user-agent; never IP or Referer). Edit the destination whenever you like without reprinting anything.
-- **Static**: the QR encodes the content directly (URL, WiFi, email, text). It never touches the app, so there are no statistics — and it keeps working even when the server is down.
+- **Dynamic** QR codes encode `<public URL>/r/<slug>`. You can edit the destination without reprinting the code. QR-Forge counts visits to that address.
+- **Static** QR codes encode a URL, Wi-Fi settings, email or plain text directly. They work without QR-Forge and have no scan history here.
 
 ## Using the editor
 
@@ -28,6 +28,41 @@ without changing the redirect. For a static QR, editing the title or other
 metadata preserves the encoded data. Use **Replace image** to change the saved
 content, then download and print the new image. Existing prints still encode
 the original content.
+
+If another tab saved a change first, the editor keeps your draft and offers
+to open the latest version in a new tab. Compare the two before applying the
+changes you still want. The same check protects pausing, resuming and deletion.
+API clients can send the quoted `ETag` from `GET /api/qr/{id}` as `If-Match`
+on `PATCH` and `DELETE`. A stale version returns `412`. Requests without the
+header retain their previous behaviour.
+
+The dashboard renders 25 codes per page. Search, filters and sorting apply to
+the entire list returned by the API. A QR preview and its PNG and SVG downloads
+leave a [four-module margin](https://www.qrcode.com/en/howto/code.html) on all
+four sides. Keep that area clear when incorporating a code into a design.
+
+## Reading the scan chart
+
+A scan means a visit to the printed link. Repeat visits can count. The server
+keeps returning a fresh `302` for active codes, including `HEAD` requests,
+recognised previews and prefetches. Those background requests do not count or
+consume the recording allowance. Automated GETs without a recognised signal
+can still count. Each code records up to 30 visits per IP per minute. The
+bounded queue may drop analytics under heavy load while redirects continue.
+The server reports the number dropped in aggregate once per minute and on
+shutdown when the count is nonzero.
+
+Use touch or the arrow keys to inspect individual dates. The 30 UTC days include
+today and the preceding 29 dates, including dates with no scans. The total and
+country breakdown cover the entire retained history. `countryCount` counts all
+reported countries while `countries` lists the ten most frequent ones.
+
+New records contain the time of the request and, when known, the country and a
+coarse device or browser label. Scan rows omit IP addresses, referring pages and
+raw User-Agent strings. The rate limiter uses a process-local key in memory.
+The API also summarises older browser identifiers on read. Previous rows keep
+their original values until retention removes them. Totals can include earlier
+previews. Check reverse proxy logging separately.
 
 ## Access
 
@@ -173,9 +208,11 @@ in `internal/store/`. No Node or Drizzle is required at runtime. The existing
 schema is preserved: `users`, `sessions`, `qr_codes` and `qr_scans`; timestamps
 on disk remain Unix seconds.
 
-The application enables WAL and foreign keys. A separate `sqlite3` session must
-enable foreign keys itself before maintenance; otherwise cascading deletes do
-not apply. Use `qrforge health` for the lightweight healthcheck and
+The application enables WAL and foreign keys. One connection handles writes and
+the dashboard. A dedicated read-only connection resolves printed QR codes from
+the latest committed state. Enable foreign keys explicitly in any separate
+`sqlite3` maintenance session to retain cascading deletes.
+Use `qrforge health` for the lightweight healthcheck and
 `qrforge verificar` for the expensive integrity/foreign-key checks during
 planned maintenance. Never run two application writers against the same data.
 

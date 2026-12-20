@@ -88,6 +88,23 @@ const proxy = createHttpsServer(
 await new Promise((listo) => proxy.listen(PUERTO_TLS, "127.0.0.1", listo));
 
 // ── Decodificar de verdad lo descargado ─────────────────────────────
+// La zona blanca debe seguir presente al imprimir sobre un fondo de color.
+// En la rejilla de píxeles el borde puede redondearse hacia abajo.
+function margenImprimible(ruta, esperado) {
+  const { data, width, height } = PNG.sync.read(readFileSync(ruta));
+  if (width !== 1024 || height !== width) return false;
+  const modulos = QRCode.create(esperado, { errorCorrectionLevel: "M" }).modules.size;
+  const margen = Math.floor((width * 4) / (modulos + 8));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x >= margen && x < width - margen && y >= margen && y < height - margen) continue;
+      const p = 4 * (y * width + x);
+      if (data[p] !== 255 || data[p+1] !== 255 || data[p+2] !== 255 || data[p+3] !== 255) return false;
+    }
+  }
+  return true;
+}
+
 function decodificarPng(ruta) {
   const png = PNG.sync.read(readFileSync(ruta));
   const leido = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
@@ -105,13 +122,14 @@ async function svgDiceLoMismo(ruta, esperado) {
   // Las MISMAS opciones que usa la descarga: con otro margen o ancho el dibujo
   // cambia sin que cambie lo codificado, y la comparación diría que no coinciden
   // cuando sí lo hacen.
-  const referencia = await QRCode.toString(esperado, { type: "svg", width: 1024, margin: 2 });
+  const referencia = await QRCode.toString(esperado, { type: "svg", width: 1024, margin: 4 });
   const rejilla = (texto) => {
     const d = [...texto.matchAll(/\bd="([^"]+)"/g)].map((m) => m[1]).join(" ");
     return d.replace(/\s+/g, " ").trim();
   };
   const a = rejilla(svg), b = rejilla(referencia);
-  return a.length > 0 && a === b;
+  const lado = QRCode.create(esperado).modules.size + 8;
+  return a.length > 0 && a === b && svg.includes(`viewBox="0 0 ${lado} ${lado}"`);
 }
 
 const navegador = await chromium.launch();
@@ -203,6 +221,7 @@ try {
     const ruta = await descarga.path();
     if (formato === "png") {
       check("el PNG decodifica a la URL corta", decodificarPng(ruta), corta);
+      check("el PNG conserva cuatro módulos blancos a cada lado", margenImprimible(ruta, corta), true);
     } else {
       check("y el SVG codifica lo mismo", await svgDiceLoMismo(ruta, corta), true);
     }
@@ -210,6 +229,15 @@ try {
 
   console.log("\nEscanear sin sesión, y cambiar el destino");
   const anonimo = await nuevoContexto();
+  const previas = [
+    { method: "HEAD" },
+    { headers: { "Sec-Purpose": "prefetch" } },
+    { headers: { "User-Agent": "Slackbot-LinkExpanding 1.0" } },
+  ];
+  for (const options of previas) {
+    const previa = await anonimo.request.fetch(corta, { ...options, maxRedirects: 0 });
+    check("la comprobación automática conserva la redirección", [previa.status(), previa.headers().location], [302, destino]);
+  }
   const visitante = await anonimo.newPage();
   const salto = await visitante.goto(corta, { waitUntil: "domcontentloaded" });
   check("el QR impreso lleva al destino", salto.url(), destino);
@@ -219,10 +247,19 @@ try {
   await pagina.goto(`${BASE}/${slug}/edit`, { waitUntil: "networkidle" });
   const campoEdicion = pagina.locator('input[type="url"], input[name="destinationUrl"]').first();
   await campoEdicion.waitFor({ timeout: 20_000 });
+  const antigua = await contexto.newPage();
+  await antigua.goto(`${BASE}/${slug}/edit`);
+  const borrador = antigua.locator("#title");
+  await borrador.fill("Un borrador local");
   await campoEdicion.fill(nuevoDestino);
   const dialogo = pagina.getByRole("dialog");
   const revisar = pagina.getByRole("button", {name:"Review the change"});
   await revisar.click();
+  check("confirmación y borrado tienen títulos accesibles distintos",
+    await pagina.locator("dialog").evaluateAll((ds) => {
+      const ids = ds.map((d) => d.getAttribute("aria-labelledby"));
+      return ids.length === 2 && new Set(ids).size === 2 && ds.every((d, i) => d.contains(document.getElementById(ids[i])));
+    }), true);
   check("compara los dos destinos",await dialogo.locator("code").allTextContents(),[destino,nuevoDestino]);
   await pagina.keyboard.press("Escape");
   check("cancelar mantiene el borrador",await campoEdicion.inputValue(),nuevoDestino);
@@ -239,6 +276,17 @@ try {
   check("la edición se guarda", guardado.status(), 200);
   await pagina.waitForURL(`${BASE}/${slug}`, { waitUntil: "load", timeout: 20_000 });
   check("guardar vuelve a la ficha", new URL(pagina.url()).pathname, `/${slug}`);
+  check("el editor envía la versión revisada", Boolean((await guardado.request().allHeaders())["if-match"]), true);
+  const [conflicto] = await Promise.all([
+    antigua.waitForResponse((r) => r.request().method() === "PATCH"),
+    antigua.locator('.editor button[type="submit"]').click(),
+  ]);
+  check("se detecta la pestaña antigua", conflicto.status(), 412);
+  await antigua.locator(".editor-actions [role=alert]").waitFor();
+  check("el borrador sigue disponible", await borrador.inputValue(), "Un borrador local");
+  check("la ficha vigente se abre aparte",
+    await antigua.locator('.editor-actions a[target="_blank"]').getAttribute("href"), `/${slug}/edit`);
+  await antigua.close();
   const otroSalto = await visitante.goto(corta, { waitUntil: "domcontentloaded" });
   // Esto es la promesa entera del producto: el papel no cambia, el destino sí.
   check("el MISMO código ya lleva al destino nuevo", otroSalto.url(), nuevoDestino);
@@ -249,6 +297,37 @@ try {
   await pagina.waitForFunction(() => document.body.innerText.includes("Total scans"), null, { timeout: 15_000 });
   const total = await pagina.locator("text=Total scans").locator("xpath=..").innerText();
   check("los dos escaneos están contados", /\b2\b/.test(total), true);
+
+  const serie = pagina.getByRole("slider", { name: /Scans by day/ });
+  check("la serie contiene treinta fechas", await pagina.locator(".scan-col").count(), 30);
+  await serie.press("Home");
+  check("el teclado alcanza el primer día", await serie.inputValue(), "0");
+  await serie.press("End");
+  check("y el último", await serie.inputValue(), "29");
+  check("el lector recibe el valor visible", (await serie.getAttribute("aria-valuetext")).includes(
+    await pagina.locator(".scan-selected strong").textContent()), true);
+  await pagina.locator(".scan-info summary").click();
+  check("la ficha explica el límite de registro", (await pagina.locator(".scan-info").innerText()).includes("30 visits"), true);
+  check("la URL impresa permanece tras editar", await pagina.locator(".copy-value").inputValue(), corta);
+
+  console.log("\nReactivar un QR caducado");
+  const vencer = await contexto.request.patch(`${BASE}/api/qr/${slug}`, {
+    data: { expiresAt: "2000-01-01T00:00:00Z" }, headers: { Origin: BASE },
+  });
+  check("se prepara la caducidad", vencer.status(), 200);
+  await pagina.reload({ waitUntil: "networkidle" });
+  await pagina.getByRole("link", { name: "Change expiry" }).click();
+  await pagina.waitForFunction(() => document.activeElement?.id === "expiresAt", null, { timeout: 5_000 });
+  const fecha = pagina.locator("#expiresAt");
+  check("la fecha recibe el foco con su etiqueta visible", await fecha.evaluate((input) => {
+    const label = input.labels[0].getBoundingClientRect();
+    return label.top >= 0 && input.getBoundingClientRect().bottom <= innerHeight;
+  }), true);
+  await fecha.fill("");
+  await pagina.locator('.editor button[type="submit"]').click();
+  await pagina.waitForURL(`${BASE}/${slug}`, { waitUntil: "load" });
+  const renovado = await contexto.request.head(corta, { maxRedirects: 0 });
+  check("el mismo papel vuelve a estar operativo", [renovado.status(), renovado.headers().location], [302, nuevoDestino]);
 
   console.log("\nDesactivar y salir");
   await pagina.getByRole("button", { name: /disable|desactivar/i }).first().click();

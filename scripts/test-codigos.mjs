@@ -42,13 +42,42 @@ check("y A sí puede cambiarlo", (await api(`/api/qr/${id}`, { cookie: a, metodo
 check("y el cambio se guarda", (await api(`/api/qr/${id}`, { cookie: a })).body.qr.destinationUrl, "https://ejemplo.example/nuevo");
 
 console.log("\nLa redirección, que es pública");
-const salto = await api(`/r/${id}`);
+for (const [tipo, opciones] of [
+  ["HEAD", { metodo: "HEAD" }],
+  ["precarga", { cabeceras: { "sec-purpose": "prefetch;anonymous-client-ip" } }],
+  ["vista previa", { cabeceras: { "user-agent": "Slackbot-LinkExpanding 1.0" } }],
+]) {
+  const previa = await api(`/r/${id}`, opciones);
+  check(`${tipo} sigue redirigiendo`, [previa.status, previa.location], [302, "https://ejemplo.example/nuevo"]);
+}
+const salto = await api(`/r/${id}`, {
+  cabeceras: {
+    "user-agent": "Mozilla/5.0 (iPhone; ejemplo-privado) Version/18.0 Safari/604.1",
+    "cf-ipcountry": "ES", "cf-connecting-ip": "192.0.2.4", referer: "https://ejemplo.invalid/privado",
+  },
+});
 check("redirige", salto.status, 302);
 check("a donde toca", salto.location, "https://ejemplo.example/nuevo");
 check("un slug inventado da 404", (await api("/r/noexiste")).status, 404);
-check("y se registra el escaneo", Number(consulta("select count(*) from qr_scans;")) >= 1, true);
+// La cola es asíncrona. Esperar la visita conocida permite verificar también
+// las solicitudes anteriores sin depender de una espera fija.
+for (let i = 0; i < 80 && !Number(consulta("select count(*) from qr_scans where country='ES';")); i++) {
+  await new Promise((ok) => setTimeout(ok, 25));
+}
+check("solo se registra la visita ordinaria", Number(consulta("select count(*) from qr_scans;")), 1);
+check("solo persiste la familia del dispositivo y el navegador", consulta("select user_agent from qr_scans;"), "iPhone · Safari");
 check("y no persiste la IP", consulta("select coalesce(ip, 'NULL') from qr_scans order by id desc limit 1;"), "NULL");
 check("ni el referer", consulta("select coalesce(referer, 'NULL') from qr_scans order by id desc limit 1;"), "NULL");
+
+// Una fila histórica conserva el texto que tenía en disco, sin enviarlo a la interfaz.
+consulta("INSERT INTO qr_scans(qr_id, user_agent, country, scanned_at) SELECT id, 'Mozilla/5.0 (Android; ejemplo-privado) Chrome/121.7', 'XX', unixepoch()-20 FROM qr_codes;");
+const datos = await api(`/api/qr/${id}/stats`, { cookie: a });
+check("las visitas conservadas siguen sumando", datos.body.total, 2);
+check("el país desconocido no suma países", [datos.body.countryCount, datos.body.countries.length], [1, 1]);
+check("la API resume también el histórico", datos.body.recent.map((r) => [r.userAgent, r.country]), [["iPhone · Safari", "ES"], ["Android · Chrome", null]]);
+check("ninguna cadena del navegador sale en la respuesta", JSON.stringify(datos.body).includes("ejemplo-privado"), false);
+check("los registros históricos permanecen intactos", consulta("select count(*) from qr_scans where user_agent like '%ejemplo-privado%';"), "1");
+check("B sigue sin ver el historial", (await api(`/api/qr/${id}/stats`, { cookie: b })).status, 404);
 
 // Desactivar un código tiene que cortar la redirección de verdad: es el botón de
 // emergencia de quien ya ha repartido el cartel.
@@ -56,6 +85,30 @@ await api(`/api/qr/${id}`, { cookie: a, metodo: "PATCH", cuerpo: { isActive: fal
 check("desactivado deja de redirigir", (await api(`/r/${id}`)).status, 410);
 await api(`/api/qr/${id}`, { cookie: a, metodo: "PATCH", cuerpo: { isActive: true } });
 check("y se puede volver a activar", (await api(`/r/${id}`)).status, 302);
+
+console.log("\nDos pestañas que cambian el mismo cartel");
+const ficha = `/api/qr/${id}`;
+const original = await api(ficha, { cookie: a });
+check("la versión de la ficha coincide con su ETag", original.etag, `"${original.body.qr.revision}"`);
+await api(`/r/${id}`);
+check("un escaneo conserva la versión", (await api(ficha, { cookie: a })).etag, original.etag);
+const condicion = { "If-Match": original.etag };
+const destinos = Array.from({ length: 8 }, (_, i) => `https://ejemplo.example/menu-${i}`);
+const intentos = await Promise.all(destinos.map((destinationUrl) =>
+  api(ficha, { cookie: a, metodo: "PATCH", cuerpo: { destinationUrl }, cabeceras: condicion }),
+));
+check("solo una edición se confirma", intentos.filter((r) => r.status === 200).length, 1);
+check("las demás reciben un conflicto", intentos.filter((r) => r.status === 412).length, destinos.length - 1);
+const aceptada = intentos.findIndex((r) => r.status === 200);
+check("el QR impreso lleva al destino aceptado", (await api(`/r/${id}`)).location, destinos[aceptada]);
+const actual = await api(ficha, { cookie: a });
+check("la edición devuelve la nueva versión", intentos[aceptada]?.etag, actual.etag);
+check("y la nueva versión cambia", actual.etag !== original.etag, true);
+check("una ficha antigua no borra el cambio", (await api(ficha, { cookie: a, metodo: "DELETE", cabeceras: condicion })).status, 412);
+check("una versión ajena sigue siendo privada", (await api(ficha, { cookie: b, metodo: "DELETE", cabeceras: condicion })).status, 404);
+check("se puede editar otra vez con la versión actual", (await api(ficha, {
+  cookie: a, metodo: "PATCH", cuerpo: { title: "Cartel actualizado" }, cabeceras: { "If-Match": actual.etag },
+})).status, 200);
 
 console.log("\nDestinos que no valen");
 // El destino acaba en una cabecera `Location` que sigue el navegador de quien

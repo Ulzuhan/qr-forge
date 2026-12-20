@@ -10,9 +10,49 @@ import { Notice } from "../ui/Notice";
 import { Segmented } from "../ui/Segmented";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/Toast";
-import { IconPlus, IconQr, IconRefresh, IconSearch, IconX, IconScan } from "../ui/icons";
+import { IconArrowLeft, IconArrowRight, IconPlus, IconQr, IconRefresh, IconSearch, IconX, IconScan } from "../ui/icons";
 
 type Filter = "all" | "dynamic" | "static" | "paused";
+
+// Una miniatura genera una matriz y varios trazados SVG. Filtrar primero
+// permite encontrar cualquier código sin dibujar toda la cuenta.
+const pageSize = 25;
+
+function CodePager({ page, count, onPage, bottom = false }: {
+  page: number;
+  count: number;
+  onPage: (page: number) => void;
+  bottom?: boolean;
+}) {
+  const { t, lang } = useText();
+  const pages = Math.ceil(count / pageSize);
+  if (pages < 2) return null;
+  const go = (next: number) => {
+    onPage(next);
+    if (bottom) {
+      const start = document.getElementById("code-pages");
+      start?.focus({ preventScroll: true });
+      start?.scrollIntoView({ block: "start" });
+    }
+  };
+  return (
+    <div className="code-pager" role="group" aria-label={t("pages")} id={bottom ? undefined : "code-pages"} tabIndex={-1}>
+      <Button variant="ghost" icon aria-label={t("previousPage")} disabled={page === 0} onClick={() => go(page - 1)}>
+        <IconArrowLeft size={17} />
+      </Button>
+      <Select aria-label={t("pages")} value={page} onChange={(e) => go(Number(e.target.value))}>
+        {Array.from({ length: pages }, (_, i) => {
+          const first = formatNumber(i * pageSize + 1, lang);
+          const last = formatNumber(Math.min(count, (i + 1) * pageSize), lang);
+          return <option key={i} value={i}>{first}–{last} / {formatNumber(count, lang)}</option>;
+        })}
+      </Select>
+      <Button variant="ghost" icon aria-label={t("nextPage")} disabled={page + 1 === pages} onClick={() => go(page + 1)}>
+        <IconArrowRight size={17} />
+      </Button>
+    </div>
+  );
+}
 
 export function Dashboard({ baseUrl }: { baseUrl: string }) {
   const { lang, t } = useText();
@@ -23,6 +63,7 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState("newest");
   const [selection, select] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const [toDelete, setToDelete] = useState<QrConCuenta | null>(null);
   const toast = useToast();
   useEffect(() => {
@@ -59,8 +100,14 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
             : b.createdAt.localeCompare(a.createdAt),
       );
   }, [qrs, query, filter, sort, lang]);
-  const selected = visible.find((qr) => qr.id === selection);
-  const active = selected ?? visible[0];
+  const current = Math.min(page, Math.max(0, Math.ceil(visible.length / pageSize) - 1));
+  const rows = visible.slice(current * pageSize, (current + 1) * pageSize);
+  const selected = rows.find((qr) => qr.id === selection);
+  const active = selected ?? rows[0];
+  function changePage(next: number) {
+    select(null);
+    setPage(next);
+  }
   const total = qrs?.reduce((n, q) => n + (q.type === "dynamic" ? q.scanCount : 0), 0) ?? 0;
   const [mobile, setMobile] = useState(() => matchMedia("(max-width: 960px)").matches);
   useEffect(() => {
@@ -129,13 +176,19 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
                 placeholder={t("search")}
                 aria-label={t("search")}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  changePage(0);
+                  setQuery(e.target.value);
+                }}
               />
             </div>
             <Segmented<Filter>
               label={t("filter")}
               value={filter}
-              onChange={setFilter}
+              onChange={(value) => {
+                changePage(0);
+                setFilter(value);
+              }}
               options={[
                 { value: "all", label: t("all") },
                 { value: "dynamic", label: t("dynamics") },
@@ -143,7 +196,10 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
                 { value: "paused", label: t("paused") },
               ]}
             />
-            <Select aria-label={t("sort")} value={sort} onChange={(e) => setSort(e.target.value)}>
+            <Select aria-label={t("sort")} value={sort} onChange={(e) => {
+              changePage(0);
+              setSort(e.target.value);
+            }}>
               <option value="newest">{t("newest")}</option>
               <option value="scans">{t("most")}</option>
               <option value="title">{t("byTitle")}</option>
@@ -167,7 +223,8 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
           ) : (
             <div className="board">
               <div className="panel code-list">
-                {visible.map((qr) => (
+                <CodePager page={current} count={visible.length} onPage={changePage} />
+                {rows.map((qr) => (
                   <QrCard
                     key={qr.id}
                     mobile={mobile}
@@ -178,6 +235,7 @@ export function Dashboard({ baseUrl }: { baseUrl: string }) {
                     onSelect={() => select(mobile && selected?.id === qr.id ? null : qr.id)}
                   />
                 ))}
+                <CodePager page={current} count={visible.length} onPage={changePage} bottom />
               </div>
               {!mobile && (
                 <aside className="panel inspector" aria-label={t("preview")}>

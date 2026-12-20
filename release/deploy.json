@@ -1,1 +1,1 @@
-{"deploy": "auto"}
+{"deploy":"manual","reason":"Verify the dedicated read-only WAL connection, preserved printed URLs, analytics privacy and a same-database return to v0.8.2 before activation."}

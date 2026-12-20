@@ -24,6 +24,7 @@ export function errorKey(reason: unknown): Key {
   if (msg === "Invalid custom slug") return "invalidSlug";
   if (msg === "Not authenticated") return "session";
   if (msg === "QR quota reached") return "quota";
+  if (msg === "QR changed") return "conflict";
   if (msg === "QR not found") return "missing";
   if (msg.startsWith("Too many attempts")) return "rate";
   if (/Invalid|required|too (large|long)/i.test(msg)) return "invalid";

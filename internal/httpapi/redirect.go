@@ -13,9 +13,17 @@ import (
 
 var rePais = regexp.MustCompile(`^[A-Z]{2}$`)
 
+func paisConocido(p *string) *string {
+	if p == nil || *p == "XX" || !rePais.MatchString(*p) {
+		return nil
+	}
+	return p
+}
+
 // redirigir es lo que codifican los QR impresos. Tiene que funcionar para
 // cualquiera, siempre y sin sesión.
 func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 	slug := r.PathValue("slug")
 	if !reSlug.MatchString(slug) {
 		s.errorHTML(w, r, http.StatusNotFound, noEncontrado)
@@ -40,7 +48,8 @@ func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
 		s.errorHTML(w, r, http.StatusGone, pausado)
 		return
 	}
-	if qr.ExpiresAt != nil && qr.ExpiresAt.Before(s.ahora().UTC()) {
+	ahora := s.ahora().UTC()
+	if qr.ExpiresAt != nil && !qr.ExpiresAt.After(ahora) {
 		s.errorHTML(w, r, http.StatusGone, caducado)
 		return
 	}
@@ -56,8 +65,8 @@ func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
 	// entera tras el mismo NAT y de pronto el código "no va", y quien lo imprimió
 	// no puede arreglarlo. Lo que sí conviene acotar es la analítica, porque sin
 	// límite cualquiera puede inflar las cifras de un código ajeno en bucle.
-	if s.limitador.permitir("scan:"+slug+":"+ipCliente(r), 30, time.Minute).Permitido {
-		s.anotarEscaneo(qr.ID, r)
+	if cuentaVisita(r) && s.limitador.permitir(claveEscaneo(slug, r), 30, time.Minute).Permitido {
+		s.anotarEscaneo(qr.OrigenQR, ahora, r)
 	}
 
 	h := w.Header()
@@ -77,44 +86,42 @@ func (s *Server) redirigir(w http.ResponseWriter, r *http.Request) {
 // tampoco se lanza una goroutine por petición sin techo — un pico de escaneos
 // abriría tantas como peticiones. Hay una cola pequeña y, si se llena, se
 // pierde el escaneo antes que la redirección.
-func (s *Server) anotarEscaneo(qrID string, r *http.Request) {
-	var ua, pais *string
-	if v := r.Header.Get("User-Agent"); v != "" {
-		if len(v) > 256 {
-			v = v[:256]
-		}
-		ua = &v
-	}
-	if v := r.Header.Get("CF-IPCountry"); rePais.MatchString(v) {
-		pais = &v
-	}
+func (s *Server) anotarEscaneo(origen store.OrigenQR, instante time.Time, r *http.Request) {
+	ua := resumenAgente(r.UserAgent())
+	codigo := r.Header.Get("CF-IPCountry")
+	pais := paisConocido(&codigo)
 	select {
-	case s.escaneos <- escaneo{QrID: qrID, UserAgent: ua, Pais: pais}:
+	case s.escaneos <- store.Visita{OrigenQR: origen, Instante: instante, UserAgent: ua, Pais: pais}:
 	default:
-		// Cola llena: se descarta el registro, no la redirección.
+		// Informar fuera de la petición, sin identificadores ni una línea por visita.
+		s.descartados.Add(1)
 	}
 }
 
-type escaneo struct {
-	QrID      string
-	UserAgent *string
-	Pais      *string
+func (s *Server) informarDescartados() {
+	if total := s.descartados.Swap(0); total > 0 {
+		log.Printf("escaneos descartados por cola llena: %d", total)
+	}
 }
 
 // AtenderEscaneos consume la cola hasta que se cancele el contexto. Un solo
-// consumidor: el almacén tiene una conexión y no gana nada con más.
+// consumidor para la única conexión de escritura.
 func (s *Server) AtenderEscaneos(ctx context.Context) {
+	informe := time.NewTicker(time.Minute)
+	defer informe.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-informe.C:
+			s.informarDescartados()
 		case e := <-s.escaneos:
 			// El plazo de la escritura CUELGA del contexto del consumidor, no de
 			// Background. Con uno desligado, una escritura arrancada justo antes
 			// de la parada seguía hasta cinco segundos por su cuenta, fuera del
 			// presupuesto de apagado y con `tareas.Wait()` esperándola.
 			registrar, cancel := context.WithTimeout(ctx, s.plazoEscritura)
-			err := s.escribirEscaneo(registrar, e.QrID, e.UserAgent, e.Pais)
+			err := s.escribirEscaneo(registrar, e)
 			cancel()
 			if err != nil {
 				// La analítica es best-effort, pero un fallo silencioso no deja
@@ -150,13 +157,14 @@ func (d Drenaje) Vacio() bool { return d.Escritos == 0 && d.Fallidos == 0 && d.P
 // el contenedor mata el proceso a la mitad — que es exactamente lo que se
 // estaba intentando evitar.
 func (s *Server) DrenarEscaneos(plazo time.Duration) Drenaje {
+	defer s.informarDescartados()
 	ctx, cancel := context.WithTimeout(context.Background(), plazo)
 	defer cancel()
 	var d Drenaje
 	for {
 		select {
 		case e := <-s.escaneos:
-			if err := s.escribirEscaneo(ctx, e.QrID, e.UserAgent, e.Pais); err != nil {
+			if err := s.escribirEscaneo(ctx, e); err != nil {
 				d.Fallidos++
 				// Si se acabó el plazo, lo que queda ya no se va a escribir: se
 				// cuenta y se sale, en vez de intentarlo doscientas veces más.
