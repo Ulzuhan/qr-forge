@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { crearQr, editarQr, type Qr, type StaticKind } from "../lib/api";
 import {
   fromLocalInputValue,
@@ -91,6 +91,17 @@ export function QrEditor(props: Props) {
   const [error, setError] = useState<Key | null>(null);
   const [review, setReview] = useState(false);
   const [replaceImage, setReplaceImage] = useState(false);
+  useEffect(() => {
+    if (!editing || location.hash !== "#expiry") return;
+    // Un fragmento idéntico al id del input hace que Firefox desplace el
+    // campo por encima de su etiqueta cuando termina de cargar el formulario.
+    const frame = requestAnimationFrame(() => {
+      const field = document.getElementById("expiresAt");
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
   const locked = editing?.type === "static" && !replaceImage;
 
   const staticPayload = useMemo(() => {
@@ -126,7 +137,7 @@ export function QrEditor(props: Props) {
   const tooLong = useMemo(() => Boolean(previewValue && !qrMatrix(previewValue)), [previewValue]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || review) return;
+    if (busy || review || error === "conflict") return;
     setError(null);
     if (!title.trim()) return setError("invalid");
     if (dynamic && !/^https?:\/\//i.test(next)) return setError("invalidUrl");
@@ -148,7 +159,7 @@ export function QrEditor(props: Props) {
           if (dynamic) body.destinationUrl = next;
           else body.staticPayload = staticPayload;
         }
-        await editarQr(editing.id, body);
+        await editarQr(editing, body);
         flash({ tone: "ok", title: t("saved") });
         router.push("/" + editing.id);
       } else {
@@ -420,7 +431,7 @@ export function QrEditor(props: Props) {
           </section>
           <details
             className="panel group"
-            open={Boolean(editing?.campaign || editing?.description || editing?.expiresAt) || undefined}
+            open={Boolean(editing?.campaign || editing?.description || editing?.expiresAt || (editing && location.hash === "#expiry")) || undefined}
           >
             <summary className="panel-head cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
               <span className="panel-title">
@@ -522,17 +533,23 @@ export function QrEditor(props: Props) {
         <div className="editor-actions">
           {(error || tooLong) && (
             <Notice tone="danger" className="mb-4">
-              {t(tooLong ? "tooLong" : (error ?? "failure"))}
+              {t(error === "conflict" ? "draftConflict" : tooLong ? "tooLong" : (error ?? "failure"))}
             </Notice>
           )}
           <div className="flex flex-wrap gap-2 justify-end">
             <ButtonLink href={editing ? "/" + editing.id : "/"} variant="ghost">
               {t("cancel")}
             </ButtonLink>
-            <Button type="submit" variant="primary" loading={busy && !review} disabled={busy || tooLong}>
-              {t(changed ? "compare" : editing ? "save" : "create")}
-              <IconArrowRight size={16} />
-            </Button>
+            {editing && error === "conflict" ? (
+              <ButtonLink href={"/" + editing.id + "/edit"} target="_blank" rel="noopener noreferrer" variant="primary">
+                {t("latestTab")} <IconArrowRight size={16} />
+              </ButtonLink>
+            ) : (
+              <Button type="submit" variant="primary" loading={busy && !review} disabled={busy || tooLong}>
+                {t(changed ? "compare" : editing ? "save" : "create")}
+                <IconArrowRight size={16} />
+              </Button>
+            )}
           </div>
         </div>
       </form>

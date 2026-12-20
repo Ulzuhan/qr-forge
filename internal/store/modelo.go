@@ -53,15 +53,15 @@ type Pais struct {
 }
 
 // Estadisticas: el contrato unificado. El total es el histórico retenido; la
-// serie son los últimos 30 días en UTC, incluidos los días sin actividad no —
-// se devuelven sólo los días con escaneos, como hacía la API—; países y últimos
-// escaneos, como antes.
+// serie recoge los días con actividad en las últimas 30 fechas UTC, hoy incluido.
+// CountryCount incluye todos los países del histórico y Countries los 10 primeros.
 type Estadisticas struct {
-	QR        QR
-	Total     int64
-	Daily     []Dia
-	Countries []Pais
-	Recent    []Escaneo
+	QR           QR
+	Total        int64
+	Daily        []Dia
+	Countries    []Pais
+	CountryCount int
+	Recent       []Escaneo
 	// Desde es el corte de la serie, expuesto para que el rótulo del gráfico y
 	// el promedio usen el MISMO periodo que la consulta. La página calculaba su
 	// propio recorte y decía «últimos 30 días» sobre otra cosa.

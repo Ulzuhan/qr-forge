@@ -62,6 +62,8 @@ export function describeUserAgent(
   bot = "Bot or crawler",
 ): string {
   if (!ua) return unknown;
+  if (/^(iPhone|iPad|Android|Windows|Mac|ChromeOS|Linux)( · (Edge|Opera|Samsung Internet|Firefox|Chrome|Safari))?$/.test(ua) ||
+      /^(Edge|Opera|Samsung Internet|Firefox|Chrome|Safari)$/.test(ua)) return ua;
   if (/bot|crawl|spider|slurp|curl\/|wget|python-requests|httpclient|facebookexternalhit/i.test(ua)) return bot;
   let device = unknown;
   if (/iPhone/.test(ua)) device = "iPhone";
@@ -116,7 +118,7 @@ export function fromLocalInputValue(value: string): string | null {
 }
 
 export function isExpired(iso: string | null | undefined, now: number = Date.now()): boolean {
-  return Boolean(iso) && new Date(iso as string).getTime() < now;
+  return Boolean(iso) && new Date(iso as string).getTime() <= now;
 }
 
 /** Añade https:// a lo que parece un dominio escrito a mano. */

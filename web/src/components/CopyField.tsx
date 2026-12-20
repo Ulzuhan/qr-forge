@@ -42,7 +42,7 @@ export function CopyField({
 }) {
   const { t } = useText();
   const { state, copy } = useCopy(value);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const onCopy = async () => {
     const ok = await copy();
     if (!ok) input.current?.select();
@@ -50,14 +50,15 @@ export function CopyField({
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <div className={className}>
-      <div className="flex gap-2">
-        <input
+      <div className="flex items-start gap-2">
+        <textarea
+          rows={2}
           ref={input}
           readOnly
           value={value}
           aria-label={label}
           onFocus={(e) => e.currentTarget.select()}
-          className={`input min-w-0 flex-1 ${mono ? "input-mono" : ""}`}
+          className={`input copy-value min-w-0 flex-1 ${mono ? "input-mono" : ""}`}
         />
         <button
           type="button"

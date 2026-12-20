@@ -36,7 +36,7 @@ export function resumen() {
 export const consulta = (q) => execFileSync("sqlite3", [BD, q], { encoding: "utf8" }).trim();
 
 export function sesion(uid) {
-  const ahora = Date.now();
+  const ahora = Math.floor(Date.now() / 1000);
   consulta(
     `INSERT OR REPLACE INTO users (id, oidc_sub, email, name, created_at, last_seen_at) ` +
       `VALUES ('${uid}','sub-${uid}','${uid}@example.invalid','${uid}',${ahora},${ahora});`
@@ -44,7 +44,7 @@ export function sesion(uid) {
   const token = randomBytes(32).toString("hex");
   consulta(
     `INSERT INTO sessions (id, user_id, created_at, expires_at) ` +
-      `VALUES ('${createHash("sha256").update(token).digest("hex")}','${uid}',${ahora},${ahora + 86_400_000});`
+      `VALUES ('${createHash("sha256").update(token).digest("hex")}','${uid}',${ahora},${ahora + 86_400});`
   );
   return `qrforge_session=${token}`;
 }
@@ -60,7 +60,7 @@ export async function api(ruta, { cookie, metodo = "GET", cuerpo, tipo = "applic
   try {
     body = await res.json();
   } catch {}
-  return { status: res.status, body, location: res.headers.get("location") };
+  return { status: res.status, body, location: res.headers.get("location"), etag: res.headers.get("etag") };
 }
 
 export const crear = (cookie, campos = {}) =>

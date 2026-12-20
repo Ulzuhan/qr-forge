@@ -23,3 +23,34 @@ func TestErroresImpresos(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadatosDeInicioFichaYErrores(t *testing.T) {
+	_, s, _, _ := banco(t)
+	for _, lang := range []string{"en", "es", "de", "fr"} {
+		catalogo := metadatos[lang]
+		for _, page := range []string{"landing", "new", "dashboard", "detail", "notfound"} {
+			r := httptest.NewRequest("GET", "/?lang="+lang, nil)
+			r.Header.Set("Accept-Language", "pt,en;q=0.2")
+			rec := httptest.NewRecorder()
+			d := datos{Pagina: page, Titulo: "Código de uso privado", NoIndex: page != "landing"}
+			s.documento(rec, r, d)
+			body := rec.Body.String()
+			want := http.StatusOK
+			if page == "notfound" {
+				want = http.StatusNotFound
+			}
+			if rec.Code != want || rec.Header().Get("Content-Language") != lang || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("idioma o estado en %s/%s: %d", lang, page, rec.Code)
+			}
+			for _, part := range []string{`<html lang="` + lang + `"`, `<meta property="og:locale" content="` + catalogo.Locale + `">`,
+				`<meta property="og:title" content="` + catalogo.Portada + `">`, catalogo.Descripcion} {
+				if part == "" || !strings.Contains(body, part) {
+					t.Errorf("falta %q en %s/%s", part, lang, page)
+				}
+			}
+			if page != "landing" && !strings.Contains(body, `name="robots" content="noindex, nofollow"`) {
+				t.Errorf("indexable %s/%s", lang, page)
+			}
+		}
+	}
+}

@@ -4,6 +4,7 @@ import {
   describeUserAgent,
   flagEmoji,
   fromLocalInputValue,
+  isExpired,
   normalizeSlug,
   parseEmailPayload,
   parseWifiPayload,
@@ -52,6 +53,20 @@ it("round-trips a datetime-local value in local time", () => {
   expect(toLocalInputValue(iso)).toBe("2026-03-01T09:30");
   expect(toLocalInputValue(null)).toBe("");
   expect(fromLocalInputValue("")).toBeNull();
+});
+
+it("treats the expiry instant as expired", () => {
+  const end = "2027-03-27T23:00:00Z";
+  expect(isExpired(end, Date.parse(end) - 1)).toBe(false);
+  expect(isExpired(end, Date.parse(end))).toBe(true);
+  expect(isExpired(null, Date.parse(end))).toBe(false);
+});
+
+it("displays the new device labels without repeating the browser", () => {
+  for (const label of ["Mac", "ChromeOS · Chrome", "Android · Samsung Internet", "Windows · Edge", "Safari"]) {
+    expect(describeUserAgent(label)).toBe(label);
+  }
+  expect(describeUserAgent("Bot", "Otro", "Robot")).toBe("Robot");
 });
 
 it("summarizes user agents and flags", () => {

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { qrMatrix, type Matrix } from "../lib/qr";
+import { qrMatrix, quietZone, type Matrix } from "../lib/qr";
 
 /**
  * El QR dibujado a mano en SVG, a partir de la matriz de la librería.
@@ -15,15 +15,12 @@ export function QrArt({
   className,
   ink = "#0b0c11",
   paper = "transparent",
-  margin = 2,
   label,
 }: {
   value: string;
   className?: string;
   ink?: string;
   paper?: string;
-  /** Zona de silencio, en módulos. */
-  margin?: number;
   label?: string;
 }) {
   const art = useMemo(() => {
@@ -32,7 +29,7 @@ export function QrArt({
   }, [value]);
 
   if (!art) return null;
-  const total = art.size + margin * 2;
+  const total = art.size + quietZone * 2;
   return (
     <svg
       viewBox={`0 0 ${total} ${total}`}
@@ -42,7 +39,7 @@ export function QrArt({
       shapeRendering="geometricPrecision"
     >
       {paper !== "transparent" && <rect width={total} height={total} fill={paper} />}
-      <g transform={`translate(${margin} ${margin})`} fill={ink} fillRule="evenodd">
+      <g transform={`translate(${quietZone} ${quietZone})`} fill={ink} fillRule="evenodd">
         <path d={art.modules} />
         <path d={art.finders} />
       </g>

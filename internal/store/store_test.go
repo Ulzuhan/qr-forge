@@ -127,13 +127,17 @@ func TestLasCascadasFuncionan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RegistrarEscaneo(ctx, slug, ptr("agente"), ptr("ES")); err != nil {
+	qr, err := s.QRPorSlug(ctx, slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegistrarEscaneo(ctx, Visita{OrigenQR: qr.OrigenQR, Instante: s.now(), UserAgent: ptr("Bot"), Pais: ptr("ES")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CrearSesion(ctx, u.ID, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.BorrarQR(ctx, slug, u.ID); err != nil {
+	if err := s.BorrarQR(ctx, slug, u.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := cuenta(t, s, "SELECT COUNT(*) FROM qr_scans"); n != 0 {
@@ -179,7 +183,7 @@ func TestLaSerieYElTotalNoSonLoMismo(t *testing.T) {
 	if len(e.Countries) != 2 {
 		t.Fatalf("países %+v: el top es del histórico, como el total", e.Countries)
 	}
-	if !e.Desde.Equal(ahora.Add(-VentanaEstadisticas)) {
+	if !e.Desde.Equal(time.Date(2026, 8, 8, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("el periodo de la serie no viaja en la respuesta: %v", e.Desde)
 	}
 }
@@ -201,10 +205,10 @@ func TestUnQRAjenoNoSeDistingueDeUnoInexistente(t *testing.T) {
 	if _, err := s.Estadisticas(ctx, slug, b.ID); err != ErrNoEncontrado {
 		t.Fatalf("las estadísticas ajenas dieron %v", err)
 	}
-	if err := s.ActualizarQR(ctx, slug, b.ID, Cambios{Title: ptr("robado")}); err != ErrNoEncontrado {
+	if _, err := s.ActualizarQR(ctx, slug, b.ID, Cambios{Title: ptr("robado")}); err != ErrNoEncontrado {
 		t.Fatalf("editar el ajeno dio %v", err)
 	}
-	if err := s.BorrarQR(ctx, slug, b.ID); err != ErrNoEncontrado {
+	if err := s.BorrarQR(ctx, slug, b.ID, nil); err != ErrNoEncontrado {
 		t.Fatalf("borrar el ajeno dio %v", err)
 	}
 }

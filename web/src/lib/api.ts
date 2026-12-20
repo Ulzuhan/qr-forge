@@ -3,6 +3,7 @@ export type StaticKind = "url" | "wifi" | "email" | "text";
 
 export type Qr = {
   id: string;
+  revision?: string;
   type: "dynamic" | "static";
   title: string;
   description: string | null;
@@ -23,6 +24,7 @@ export type Estadisticas = {
   total: number;
   daily: { day: string; count: number }[];
   countries: { country: string; count: number }[];
+  countryCount: number;
   recent: { id: number; country: string | null; userAgent: string | null; scannedAt: string }[];
   /** El periodo de la serie lo fija el servidor: aquí no se recorta otra vez. */
   dailySince: string;
@@ -52,10 +54,17 @@ export const verEstadisticas = (id: string) => pedir<Estadisticas>(`/api/qr/${en
 export const verQr = (id: string) => pedir<{ qr: Qr }>(`/api/qr/${encodeURIComponent(id)}`).then((r) => r.qr);
 export const crearQr = (datos: unknown) =>
   pedir<{ id: string }>("/api/qr", { method: "POST", body: JSON.stringify(datos) });
-export const editarQr = (id: string, datos: unknown) =>
-  pedir<{ ok: true }>(`/api/qr/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(datos) });
-export const borrarQr = (id: string) =>
-  pedir<{ ok: true }>(`/api/qr/${encodeURIComponent(id)}`, { method: "DELETE" });
+// Las respuestas anteriores a esta versión no incluían revisión.
+function ifCurrent(qr: Qr): HeadersInit {
+  return qr.revision ? { "If-Match": `"${qr.revision}"` } : {};
+}
+
+export const editarQr = (qr: Qr, datos: unknown) =>
+  pedir<{ ok: true; revision?: string }>(`/api/qr/${encodeURIComponent(qr.id)}`, {
+    method: "PATCH", headers: ifCurrent(qr), body: JSON.stringify(datos),
+  });
+export const borrarQr = (qr: Qr) =>
+  pedir<{ ok: true }>(`/api/qr/${encodeURIComponent(qr.id)}`, { method: "DELETE", headers: ifCurrent(qr) });
 
 /** Lo que Go dejó en el nodo raíz: sesión, configuración e intención. */
 export function contexto() {

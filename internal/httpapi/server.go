@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Ulzuhan/qr-forge/internal/auth"
@@ -36,11 +37,12 @@ type Server struct {
 	ahora     func() time.Time
 	// Cola acotada de escaneos: la analítica no puede tumbar un redirect ni
 	// abrir una goroutine por petición.
-	escaneos chan escaneo
+	escaneos    chan store.Visita
+	descartados atomic.Uint64
 	// escribirEscaneo es sustituible dentro del paquete para poder bloquear una
 	// escritura de forma determinista en las pruebas. Fuera de ellas es siempre
 	// el almacén.
-	escribirEscaneo func(context.Context, string, *string, *string) error
+	escribirEscaneo func(context.Context, store.Visita) error
 	// plazoEscritura acota UNA escritura de analítica. Se combina con el
 	// contexto de quien llama, así que una parada lo corta antes.
 	plazoEscritura time.Duration
@@ -60,7 +62,7 @@ func New(almacen *store.Store, oidc *auth.Config, publicURL string, ttl time.Dur
 	return &Server{almacen: almacen, oidc: oidc, discovery: auth.NuevoDiscovery(),
 		verif: auth.NuevoVerificador(), recursos: recursos, publicURL: publicURL,
 		limitador: nuevoLimitador(), ttlSesion: ttl, ahora: time.Now,
-		escaneos: make(chan escaneo, 256), escribirEscaneo: almacen.RegistrarEscaneo,
+		escaneos: make(chan store.Visita, 256), escribirEscaneo: almacen.RegistrarEscaneo,
 		plazoEscritura: 5 * time.Second}, nil
 }
 

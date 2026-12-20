@@ -59,6 +59,9 @@ robots/sitemap, unknown redirect 404, unauthenticated API 401 and OIDC redirect.
 Authenticated with an authorized account: sign in, create, download and decode a
 QR, scan without a session, change its destination, scan the **same** code,
 check statistics, deactivate it, verify the redirect stops, and sign out.
+On a disposable test code, also request `HEAD` and a marked prefetch. Both
+should return the current destination with `302` and `no-store` while the
+counter stays unchanged. Check that a regular visit adds one record.
 
 Synthetic CI tests are not a substitute for this production account flow. The
 repository cleanup does not claim that a previously pending authenticated smoke
@@ -81,10 +84,17 @@ planned integrity/foreign-key checks, not every 30 seconds in the healthcheck.
 ## Data, backups and retention
 
 SQLite stores users, hashed sessions, QR codes and scans. Timestamps on disk are
-Unix seconds. No IP or Referer is persisted in scan rows; country is validated
-and User-Agent is truncated. Scan retention defaults to 365 days; cleanup runs
-at startup and every six hours. Sessions default to 12 hours (maximum 24);
-valid back-channel notifications revoke them by deleting session rows.
+Unix seconds. There is one writer and a dedicated read-only connection to the
+same WAL database for printed codes. The health probe checks both within a
+shared two-second budget. Check that both connections work with the mounted
+data directory and that only one application process uses it.
+
+New scans omit the IP address, Referer and raw User-Agent. The API returns
+coarse device and browser labels for both new and historical rows. Backups
+can still contain older identifiers. The existing retention schedule
+defaults to 365 days with cleanup at startup and every six hours. Sessions
+default to 12 hours (maximum 24). A valid back-channel notification deletes
+the corresponding sessions.
 
 Use a coherent SQLite backup, not a copy of only the database file while WAL is
 active, for example `sqlite3 /path/qrforge.db '.backup /private/backup.db'`.

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Keep active printed links responsive during dashboard queries using a
+  separate read-only WAL connection. Keep the current schema and one writer.
+- Skip HEAD requests, detected preloads and known previews in scan totals
+  and rate limits. Record the request time and verify ownership before writing.
+- Store coarse device and browser labels on new scans. Summarise older
+  User-Agent strings for the API without rewriting stored history.
+- Show 30 UTC dates, the full country count, a touch and keyboard chart
+  and the counting rules in English, Spanish, French and German.
+- Render 25 QR codes per page and keep search across the full account.
+  Use a four-module quiet zone for previews and PNG and SVG downloads.
+- Protect edits, pauses and deletes against stale tabs using optional
+  `If-Match` checks. Keep unsaved changes available for comparison.
+- Report counts of scans dropped when the analytics queue is full.
+
 ## 0.8.2 — 2026-12-16
 
 - Open the StatusDrop dashboard from the app switcher. Keep System status on

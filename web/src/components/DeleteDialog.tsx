@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { borrarQr, type Qr } from "../lib/api";
 import { useText, errorKey, type Key } from "../lib/i18n";
-import { Button } from "../ui/Button";
+import { Button, ButtonLink } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Notice } from "../ui/Notice";
 
@@ -30,7 +30,7 @@ export function DeleteDialog({
     setBusy(true);
     setError(null);
     try {
-      await borrarQr(qr.id);
+      await borrarQr(qr);
       onDeleted(qr.id);
     } catch (e) {
       setError(errorKey(e));
@@ -53,9 +53,13 @@ export function DeleteDialog({
           <Button variant="ghost" onClick={close} disabled={busy}>
             {t("keep")}
           </Button>
-          <Button variant="danger-solid" onClick={confirm} loading={busy}>
-            {t("deleteCode")}
-          </Button>
+          {qr && error === "conflict" ? (
+            <ButtonLink variant="primary" href={"/" + qr.id}>{t("latest")}</ButtonLink>
+          ) : (
+            <Button variant="danger-solid" onClick={confirm} loading={busy}>
+              {t("deleteCode")}
+            </Button>
+          )}
         </>
       }
     >

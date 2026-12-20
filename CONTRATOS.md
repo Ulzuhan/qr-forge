@@ -47,10 +47,24 @@ y quien lo imprimió no puede arreglarlo. Y sin `no-store`, un 302 cacheado deja
 el código clavado en el destino viejo, que es justo lo que un QR dinámico existe
 para evitar, y encima deja de contar.
 
-**La analítica es best-effort y acotada.** No se guardan IP ni Referer. El país
-son dos mayúsculas o nada; el agente se recorta a 256. Que la escritura falle
-**no puede romper un destino válido**: el registro pasa por una cola pequeña, y
-si se llena se pierde el escaneo, no el salto. No hay una goroutine por petición.
+**Qué cuenta como escaneo.** Cada GET ordinario al enlace activo puede sumar
+una visita. HEAD, precargas, vistas previas y rastreadores identificados reciben
+el mismo 302 sin ocupar cuota ni entrar en la cola. Una petición automática sin
+señales reconocibles puede contar. Las visitas repetidas también. El limitador de
+escaneos usa una clave efímera calculada para cada combinación de slug e IP.
+
+**Qué se conserva.** La cola acotada da prioridad al salto incluso al llenarse.
+Al saturarse se registra únicamente el número de descartes desde el informe
+anterior, una vez por minuto y al detener el servicio. Se omiten los informes vacíos.
+Cada visita lleva la hora de entrada, el país conocido (dos letras mayúsculas,
+excepto `XX`), y, cuando procede, la familia de dispositivo y navegador. Se
+omiten IP, Referer y User-Agent completo. La escritura comprueba el identificador,
+el propietario, la fecha de creación y el tipo dinámico en la misma sentencia.
+Así, al reutilizar un slug en otra cuenta, una visita pendiente no pasa a ella.
+
+La API aplica el mismo resumen a los agentes históricos sin reescribir las
+filas ni recalcular el total. La retención sigue aplicándose a estos datos.
+Los registros del proxy y las copias se administran aparte.
 
 **Los datos.** `/data/qrforge.db`, cuatro tablas, mismas columnas e índices, y
 las fechas en **segundos Unix** en disco —lo que dejó escrito Drizzle y lo que da
@@ -106,12 +120,11 @@ Y el resultado se cuenta de verdad: escritos, fallidos y pendientes son tres
 números distintos. Un error de escritura descartado con `_ =` hacía que el
 registro dijera «3 escaneos escritos» con cero filas en la base.
 
-**El healthcheck es barato.** `/api/health` hace una consulta acotada y nada
-más. Las comprobaciones completas —`integrity_check` y `foreign_key_check`—
-están en `qrforge verificar`, para la validación de un despliegue y el
-mantenimiento: en la sonda se ejecutarían cada treinta segundos recorriendo la
-base entera y ocupando la única conexión de la aplicación, y además la ruta es
-pública.
+**Lecturas y salud.** El panel y las escrituras comparten una conexión.
+`/r/` consulta el estado confirmado en otra conexión al mismo WAL, abierta
+con `mode=ro` y `query_only=1`. `/api/health` consulta ambas con un plazo
+conjunto de dos segundos. `qrforge verificar` ejecuta las comprobaciones
+completas de integridad y claves externas durante el mantenimiento.
 
 **Una base ajena no se adopta.** El arranque distingue tres casos: vacía de
 verdad —se crea el esquema—, con las tablas de QR-Forge —se valida—, y con
@@ -129,11 +142,12 @@ días, y los rótulos de los extremos mostraban un rango distinto del dibujado.
 El promedio dividía el total histórico entre los días con actividad, que no es
 el promedio de nada.
 
-Ahora hay una sola consulta y un contrato explícito: `total` es el histórico
-retenido; la serie son los últimos 30 días en UTC; y el periodo viaja en la
-respuesta (`dailySince`, `dailyDays`) para que el rótulo y el promedio usen el
-mismo que la consulta. El promedio divide los escaneos de la ventana entre los
-días de la ventana.
+Las estadísticas se leen en una única transacción. `total` es el histórico
+retenido. La serie abarca desde el inicio de hace 29 días hasta el final de hoy
+en UTC. `dailySince` y `dailyDays` determinan las fechas, los días sin visitas
+y el divisor del promedio. `countryCount` indica el número de países conocidos
+en todo el histórico y `countries` muestra hasta diez, ordenados por recuento
+y código. `recent` mantiene las veinte visitas más recientes.
 
 **2. El aviso de cierre de sesión.** `exp` sólo se validaba si venía y era
 numérico, así que un token **sin** `exp` pasaba; un aviso con `sid` y sin `sub`
@@ -163,6 +177,17 @@ de destinos del editor no envía un PATCH hasta la confirmación. Editar solo
 los metadatos omite el destino o el contenido estático en el PATCH. Sustituir la
 imagen estática requiere una acción explícita y genera otra impresión.
 
+**Edición simultánea.** La API privada añade `revision` a la ficha, el listado y el
+QR incluido en las estadísticas. `GET /api/qr/{id}` incluye esa revisión entre
+comillas en `ETag`. El panel envía `If-Match` al modificar o borrar el código. La
+comprobación de propietario y versión se hace en la misma transacción que la
+escritura. Si el código ha cambiado se devuelve `412`. Una cuenta ajena recibe
+`404`. Un PATCH condicional correcto devuelve la revisión nueva en el cuerpo y en
+`ETag` para poder volver a editar. Las visitas no cambian la revisión. El cálculo
+incluye los valores editables para distinguir cambios dentro del mismo segundo.
+Los clientes anteriores pueden seguir escribiendo sin la cabecera y en ese caso
+prevalece la última escritura.
+
 Los errores HTML de `/r/` se sirven sin JavaScript. Admiten `lang` explícito y,
 en su ausencia, usan `Accept-Language` con inglés como alternativa. Las respuestas
 de éxito mantienen el destino, el estado 302 y `Cache-Control: no-store`.
@@ -171,9 +196,9 @@ la descarga, cancela y confirma el cambio y vuelve a probar el enlace impreso.
 
 ## Cobertura activa
 
-- Suites HTTP de códigos (61) e intención (12), y back-channel con proveedor sintético firmante.
+- Suites HTTP de códigos e intención y cierre de sesión con proveedor sintético firmante.
 - Go: datos, concurrencia, apagado, validación de destinos/intenciones/slugs, SafeNext y discovery OIDC con caché y errores.
-- React: navegación, URL impresa y payloads WiFi/email; navegador contra binario e imagen final.
+- React cubre la navegación, la URL impresa, el intervalo UTC, la caducidad y los datos de WiFi y correo. El navegador prueba tanto el binario como la imagen.
 - Compatibilidad Node 0.5.0 → Go → Node: 25 comprobaciones sobre la misma base sintética.
 
 Las antiguas pruebas unitarias de Node se retiraron con su implementación;

@@ -5,6 +5,10 @@
  */
 import QRCode from "qrcode";
 
+// Margen blanco en módulos a cada lado, también en la vista previa.
+// https://www.qrcode.com/en/howto/code.html
+export const quietZone = 4;
+
 export type Matrix = { size: number; dark: (row: number, col: number) => boolean };
 
 /** La matriz de módulos, o null si el valor está vacío o no cabe en un QR. */
@@ -33,7 +37,7 @@ export async function downloadQr(value: string, filename: string, format: "png" 
     const svg = await QRCode.toString(value, {
       type: "svg",
       width: 1024,
-      margin: 2,
+      margin: quietZone,
       color: { dark: "#000000", light: "#ffffff" },
     });
     triggerDownload(new Blob([svg], { type: "image/svg+xml" }), `${filename}.svg`);
@@ -41,7 +45,7 @@ export async function downloadQr(value: string, filename: string, format: "png" 
   }
   const dataUrl = await QRCode.toDataURL(value, {
     width: 1024,
-    margin: 2,
+    margin: quietZone,
     color: { dark: "#000000", light: "#ffffff" },
   });
   triggerDownload(blobFromDataUrl(dataUrl), `${filename}.png`);

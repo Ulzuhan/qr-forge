@@ -5,7 +5,8 @@ import { DeleteDialog } from "../components/DeleteDialog";
 import { DownloadButtons } from "../components/DownloadButtons";
 import { StatusPill, TypePill } from "../components/QrCard";
 import { QrTile } from "../components/QrTile";
-import { ScanChart, fillSeries } from "../components/ScanChart";
+import { ScanChart } from "../components/ScanChart";
+import { fillSeries } from "../lib/series";
 import { editarQr, verEstadisticas, type Estadisticas, type Qr } from "../lib/api";
 import {
   countryName,
@@ -30,6 +31,8 @@ import { flash, useToast } from "../ui/Toast";
 import {
   IconArrowLeft,
   IconChart,
+  IconChevron,
+  IconShield,
   IconClock,
   IconEdit,
   IconExternal,
@@ -47,6 +50,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
   const [data, setData] = useState<Estadisticas | null>(null);
   const [error, setError] = useState<Key | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [showAllScans, setShowAllScans] = useState(false);
   const router = useNavigation();
 
   useEffect(() => {
@@ -71,8 +75,10 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
   const isStatic = qr.type === "static";
   const value = isStatic ? (qr.staticPayload ?? "") : shortUrl(baseUrl, qr.id);
   const expired = isExpired(qr.expiresAt);
+  const initialRows = 10;
+  const visibleScans = showAllScans ? recent : recent.slice(0, initialRows);
   const windowScans = daily.reduce((n, d) => n + d.count, 0);
-  const series = fillSeries(daily, data.dailySince);
+  const series = fillSeries(daily, data.dailySince, data.dailyDays);
 
   return (
     <div className="container-x workspace">
@@ -85,7 +91,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
           <StatusPill qr={qr} />
           <span className="font-mono text-xs text-text-3">{qr.id}</span>
         </div>
-        <h1 className="mt-3 text-[2rem] leading-[1.05] sm:text-[2.6rem]">{qr.title}</h1>
+        <h1 className="mt-3 wrap-anywhere text-[2rem] leading-[1.05] sm:text-[2.6rem]">{qr.title}</h1>
         {qr.description && <p className="mt-3 max-w-2xl text-text-2">{qr.description}</p>}
         <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-text-3">
           <Meta
@@ -127,14 +133,14 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
               )}
               {isStatic && qr.staticKind !== "wifi" && <CopyField value={value} label={t("encoded")} />}
               <DownloadButtons value={value} filename={"qr-" + qr.id} className="mt-2" />
-              <ButtonLink href={"/" + qr.id + "/edit"} variant="primary" block className="mt-3">
+              <ButtonLink href={"/" + qr.id + "/edit" + (expired && !isStatic ? "#expiry" : "")} variant="primary" block className="mt-3">
                 <IconEdit size={16} />
-                {t(isStatic ? "edit" : "change")}
+                {t(isStatic ? "edit" : expired ? "changeExpiry" : "change")}
               </ButtonLink>
             </div>
           </div>
-          {!isStatic && (
-            <StatusToggle qr={qr} onChange={(next) => setData({ ...data, qr: { ...qr, isActive: next } })} />
+          {!isStatic && !expired && (
+            <StatusToggle qr={qr} onChange={(next) => setData({ ...data, qr: next })} />
           )}
           <div className="flex justify-center">
             <Button variant="ghost" size="sm" className="hover:!text-danger" onClick={() => setDeleting(true)}>
@@ -152,6 +158,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                 <div className="stat">
                   <span className="stat-label">{t("total")}</span>
                   <span className="stat-value">{formatNumber(total, lang)}</span>
+                  <span className="stat-note">{t("retained")}</span>
                 </div>
                 <div className="stat">
                   <span className="stat-label">{t("period", data.dailyDays)}</span>
@@ -165,7 +172,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                 </div>
                 <div className="stat">
                   <span className="stat-label">{t("countries")}</span>
-                  <span className="stat-value">{formatNumber(countries.length, lang)}</span>
+                  <span className="stat-value">{formatNumber(data.countryCount ?? countries.length, lang)}</span>
                   <span className="stat-note">
                     {countries[0] && countryName(countries[0].country, lang, t("unknown"))}
                   </span>
@@ -205,15 +212,25 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                   </span>
                 </div>
                 <div className="panel-body">
-                  {total === 0 ? <EmptyScans /> : <ScanChart daily={daily} since={data.dailySince} />}
+                  {total === 0 ? <EmptyScans /> : <ScanChart series={series} />}
                 </div>
+                <details className="scan-info">
+                  <summary>
+                    <IconShield size={16} />
+                    <span>{t("scanHelp")}</span>
+                    <IconChevron size={16} />
+                  </summary>
+                  <p>{t("scanCountInfo")}</p>
+                  <p>{t("scanLimit")}</p>
+                  <p>{t("scanInfo")}</p>
+                </details>
               </section>
 
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
                 <section className="panel">
                   <div className="panel-head">
                     <h2 className="panel-title">
-                      <IconGlobe size={18} /> {t("countries")}
+                      <IconGlobe size={18} /> {data.countryCount > countries.length ? t("leadingCountries", countries.length) : t("countries")}
                     </h2>
                   </div>
                   <div className="panel-body">
@@ -261,14 +278,14 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                     {recent.length === 0 ? (
                       <p className="pt-3 text-sm text-text-3">{t("noScans")}</p>
                     ) : (
-                      <ol>
-                        {recent.map((s) => (
+                      <ol id="recent-scans">
+                        {visibleScans.map((s) => (
                           <li key={s.id} className="scan-row">
                             <span className="text-lg leading-none" aria-hidden>
                               {flagEmoji(s.country)}
                             </span>
                             <span className="min-w-0">
-                              <span className="block truncate" title={s.userAgent ?? ""}>
+                              <span className="block truncate">
                                 {describeUserAgent(s.userAgent, t("device"), t("bot"))}
                               </span>
                               <span className="block text-xs text-text-3">
@@ -286,10 +303,22 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                         ))}
                       </ol>
                     )}
+                    {recent.length > initialRows && (
+                      <Button
+                        variant="ghost"
+                        block
+                        aria-expanded={showAllScans}
+                        aria-controls="recent-scans"
+                        onClick={() => setShowAllScans(!showAllScans)}
+                      >
+                        {showAllScans ? t("fewerScans") : t("moreScans", recent.length - initialRows)}
+                        <IconChevron size={16} className={showAllScans ? "rotate-180" : ""} />
+                      </Button>
+                    )}
                   </div>
                 </section>
               </div>
-              <p className="hint">{t("scanInfo")}</p>
+
             </>
           )}
         </div>
@@ -310,7 +339,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
 
 function Meta({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
-    <div className="flex gap-1.5" title={title}>
+    <div className="flex flex-wrap gap-1.5 wrap-anywhere" title={title}>
       <dt>{label}</dt>
       <dd className="text-text-2">{value}</dd>
     </div>
@@ -329,7 +358,7 @@ function Destination({ qr }: { qr: Qr }) {
       </div>
       <div className="panel-body">
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 break-all font-mono text-sm leading-relaxed">{url}</p>
+          <p className="min-w-0 flex-1 basis-56 wrap-anywhere font-mono text-sm leading-relaxed">{url}</p>
           <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
             {t("open")} <IconExternal size={14} />
           </a>
@@ -420,27 +449,36 @@ function StaticContent({ qr }: { qr: Qr }) {
   );
 }
 
-function StatusToggle({ qr, onChange }: { qr: Qr; onChange: (active: boolean) => void }) {
+function StatusToggle({ qr, onChange }: { qr: Qr; onChange: (next: Qr) => void }) {
   const { t } = useText();
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
   const toast = useToast();
   const toggle = async () => {
     setBusy(true);
     try {
-      await editarQr(qr.id, { isActive: !qr.isActive });
-      onChange(!qr.isActive);
+      const { revision } = await editarQr(qr, { isActive: !qr.isActive });
+      onChange({ ...qr, isActive: !qr.isActive, revision });
       toast({
         tone: "ok",
         title: t(qr.isActive ? "off" : "on"),
       });
     } catch (err) {
-      toast({ tone: "danger", title: t(errorKey(err)) });
+      if (errorKey(err) === "conflict") setStale(true);
+      else toast({ tone: "danger", title: t(errorKey(err)) });
     } finally {
       setBusy(false);
     }
   };
+  if (stale) {
+    return (
+      <Notice tone="danger">
+        {t("conflict")} <a className="underline" href={"/" + qr.id}>{t("latest")}</a>
+      </Notice>
+    );
+  }
   return (
-    <div className="panel flex items-center justify-between gap-4 p-4">
+    <div className="redirect-state panel flex items-center justify-between gap-3 p-4">
       <div className="flex min-w-0 items-center gap-3">
         <span
           className={`grid size-9 flex-none place-items-center rounded-xl ${qr.isActive ? "bg-ok/12 text-ok" : "bg-bg-3 text-text-3"}`}
@@ -451,7 +489,7 @@ function StatusToggle({ qr, onChange }: { qr: Qr; onChange: (active: boolean) =>
         <div className="min-w-0">
           <p className="text-sm font-medium">{t(qr.isActive ? "on" : "off")}</p>
           <p className="text-xs text-text-3">
-            {isExpired(qr.expiresAt) ? t("expired") : qr.isActive ? "HTTP 302" : "HTTP 410"}
+            {qr.isActive ? "HTTP 302" : "HTTP 410"}
           </p>
         </div>
       </div>
