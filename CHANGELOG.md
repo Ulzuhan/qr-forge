@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-21
+
 - Customize QR codes with five templates, logos, colors, module and corner
   shapes, frames and captions. Reuse saved designs across owned codes.
 - Check the rendered payload locally and export the same artwork as PNG,
