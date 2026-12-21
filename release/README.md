@@ -40,6 +40,14 @@ cuando llegue a ella: la release anterior publicada, resuelta sola.
 
 La regresión histórica contra Node 0.5.0 sigue aparte (`test:compatibilidad`).
 
+## Adición de diseños
+
+La acción de datos `ensure-designs-v1` identifica la creación idempotente
+de `qr_designs`. Solo se acepta añadirla desde 0.9.2 con despliegue manual.
+Se comprueba el SQL exacto de la tabla y que todos los objetos anteriores
+permanecen iguales, además de la persistencia del diseño al copiar y volver
+atrás. Cuando la imagen anterior ya incluye la tabla se exige igualdad total.
+
 ## Datos
 
 La base contiene usuarios, sesiones, códigos y escaneos; slugs e identidades se
