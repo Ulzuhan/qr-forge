@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.2 — 2026-12-21
+
+- Add Games to the app switcher in all four languages.
+
 ## 0.9.1 — 2026-12-21
 
 - Add OneLeft to the app switcher in all four languages.
