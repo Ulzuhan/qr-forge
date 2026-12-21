@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.1 — 2026-12-21
+
+- Add OneLeft to the app switcher in all four languages.
+
 ## 0.9.0 — 2026-12-20
 
 - Keep active printed links responsive during dashboard queries using a
