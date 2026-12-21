@@ -7,6 +7,7 @@ hook: the image rollback uses the current database and does not call restore.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import time
@@ -19,6 +20,22 @@ def integrity(db):
 
 def schema(db):
     return db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
+
+
+# Pin the reviewed SQLite catalog entry independently of the Go initializer.
+DESIGN_DDL = """CREATE TABLE qr_designs (
+ qr_id TEXT PRIMARY KEY NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+ style TEXT NOT NULL CHECK(length(style) <= 196608)
+) WITHOUT ROWID"""
+DESIGN = ["table", "qr_designs", "qr_designs", DESIGN_DDL]
+
+
+def expected_schema(previous, version, lane):
+    if DESIGN in previous:
+        return previous
+    assert version == "0.9.2" and lane == "manual", "unreviewed design migration"
+    assert all(row[2] != "qr_designs" for row in previous), "unexpected existing design table"
+    return sorted(previous + [DESIGN], key=lambda row: (row[0], row[1]))
 
 
 def inventory(store):
@@ -64,7 +81,24 @@ def main():
         backup.close()
     else:
         state = json.loads(record.read_text())
-        assert json.loads(json.dumps(schema(db))) == state["schema"], "DDL change cannot enter image-only lane"
+        policy = Path(__file__).resolve().parents[1] / "release" / "deploy.json"
+        expected = expected_schema(state["schema"], os.environ.get("QRFORGE_ROLLBACK_VERSION"),
+                                   json.loads(policy.read_text())["deploy"])
+        assert [list(row) for row in schema(db)] == expected, "unexpected DDL change"
+        style = json.dumps(dict(version=1, preset=0, a="#123456", b="#002244", gradient=False,
+                                bg="#ffffff", area=17, dots="soft", corners="soft", frame="none",
+                                logo="none", image="", cta="Review"))
+        if args.phase == "candidate":
+            assert not db.execute("SELECT 1 FROM qr_designs").fetchone()
+            db.execute("INSERT INTO qr_designs(qr_id,style) VALUES('cartel',?)", (style,))
+            db.commit()
+            with sqlite3.connect(root / "with-design.db") as copy:
+                db.backup(copy)
+                integrity(copy)
+                assert copy.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
+        else:
+            assert db.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
+            print("PASS: exact design schema and saved artwork survived backup and image return")
         assert json.loads(json.dumps(db.execute("SELECT id,oidc_sub,created_at FROM users ORDER BY id").fetchall())) == state["users"]
         assert db.execute("SELECT user_id,destination_url,created_at FROM qr_codes WHERE id='cartel'").fetchone() == ("user-a", "https://example.com/nuevo", state["cartel_created"])
         assert db.execute("SELECT user_id FROM qr_codes WHERE id='dego'").fetchone() == ("user-a",)

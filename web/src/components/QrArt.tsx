@@ -4,7 +4,7 @@ import { qrMatrix, quietZone, type Matrix } from "../lib/qr";
 /**
  * El QR dibujado a mano en SVG, a partir de la matriz de la librería.
  *
- * Los módulos se redondean sólo por las esquinas que dan al exterior: un módulo
+ * En la demostración de portada, los módulos se redondean sólo por las esquinas que dan al exterior: un módulo
  * suelto es un círculo, una tira es una píldora y un bloque sigue siendo un
  * bloque. Los tres patrones de búsqueda se dibujan aparte, como anillos, que es
  * lo primero que reconoce cualquier lector. Es el mismo código que se descarga
@@ -13,20 +13,28 @@ import { qrMatrix, quietZone, type Matrix } from "../lib/qr";
 export function QrArt({
   value,
   className,
-  ink = "#0b0c11",
+  rounded = false,
+  ink = rounded ? "#0b0c11" : "#000000",
   paper = "transparent",
   label,
 }: {
   value: string;
   className?: string;
+  rounded?: boolean;
   ink?: string;
   paper?: string;
   label?: string;
 }) {
   const art = useMemo(() => {
     const m = qrMatrix(value);
-    return m ? render(m) : null;
-  }, [value]);
+    if (!m) return null;
+    if (rounded) return render(m);
+    const cells: string[] = [];
+    for (let row = 0; row < m.size; row++)
+      for (let col = 0; col < m.size; col++)
+        if (m.dark(row, col)) cells.push(`M${col} ${row}h1v1h-1z`);
+    return { size: m.size, modules: cells.join(""), finders: "" };
+  }, [value, rounded]);
 
   if (!art) return null;
   const total = art.size + quietZone * 2;
@@ -36,7 +44,7 @@ export function QrArt({
       className={className}
       role="img"
       aria-label={label ?? "QR code"}
-      shapeRendering="geometricPrecision"
+      shapeRendering={rounded ? "geometricPrecision" : "crispEdges"}
     >
       {paper !== "transparent" && <rect width={total} height={total} fill={paper} />}
       <g transform={`translate(${quietZone} ${quietZone})`} fill={ink} fillRule="evenodd">

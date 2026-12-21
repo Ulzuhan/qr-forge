@@ -354,6 +354,8 @@ func (s *Server) paginas(w http.ResponseWriter, r *http.Request) {
 		s.paginaDetalle(w, r)
 	case len(partes) == 2 && partes[1] == "edit":
 		s.paginaEditar(w, r)
+	case len(partes) == 2 && partes[1] == "design":
+		s.paginaDeQR(w, r, "design")
 	default:
 		s.noEncontrado(w, r, correoDe(s.usuario(r)))
 	}

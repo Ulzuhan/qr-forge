@@ -40,11 +40,20 @@ cuando llegue a ella: la release anterior publicada, resuelta sola.
 
 La regresión histórica contra Node 0.5.0 sigue aparte (`test:compatibilidad`).
 
+## Adición de diseños
+
+La acción de datos `ensure-designs-v1` identifica la creación idempotente
+de `qr_designs`. Solo se acepta añadirla desde 0.9.2 con despliegue manual.
+Se comprueba el SQL exacto de la tabla y que todos los objetos anteriores
+permanecen iguales, además de la persistencia del diseño al copiar y volver
+atrás. Cuando la imagen anterior ya incluye la tabla se exige igualdad total.
+
 ## Datos
 
 La base contiene usuarios, sesiones, códigos y escaneos; slugs e identidades se
-conservan y las fechas siguen en segundos Unix. No hay archivos de usuario
-asociados: PNG/SVG se generan en el navegador y assets/logos se embeben. WAL/SHM
+conservan y las fechas siguen en segundos Unix. Los diseños personalizados y sus logos reducidos se guardan en la tabla
+adicional `qr_designs` dentro de la misma base. PNG, SVG y PDF se generan en
+el navegador. La versión anterior ignora los diseños al volver atrás. WAL/SHM
 son compañeros de SQLite. Una copia usa la API de backup, nunca sólo copiar el
 `.db` mientras WAL está activo. Se comprueban integridad y claves foráneas.
 También requiere revisión cualquier dato persistente fuera de SQLite.

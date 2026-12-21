@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Customize QR codes with five templates, logos, colors, module and corner
+  shapes, frames and captions. Reuse saved designs across owned codes.
+- Check the rendered payload locally and export the same artwork as PNG,
+  SVG or single-page PDF. Keep a classic black-and-white download option.
+- Store styles and reduced logos in a separate SQLite table with conditional
+  owner-only writes. Keep printed links, static data and scan history intact.
+
 ## 0.9.2 — 2026-12-21
 
 - Add Games to the app switcher in all four languages.

@@ -4,6 +4,7 @@ export type StaticKind = "url" | "wifi" | "email" | "text";
 export type Qr = {
   id: string;
   revision?: string;
+  hasDesign?: boolean;
   type: "dynamic" | "static";
   title: string;
   description: string | null;

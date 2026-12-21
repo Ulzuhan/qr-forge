@@ -86,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/qr/{id}", s.verQR)
 	mux.HandleFunc("PATCH /api/qr/{id}", s.editarQR)
 	mux.HandleFunc("DELETE /api/qr/{id}", s.borrarQR)
+	mux.HandleFunc("GET /api/qr/{id}/design", s.design)
+	mux.HandleFunc("PUT /api/qr/{id}/design", s.design)
 	mux.HandleFunc("GET /api/qr/{id}/stats", s.estadisticas)
 
 	mux.HandleFunc("GET /api/auth/login", s.login)

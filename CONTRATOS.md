@@ -66,8 +66,22 @@ La API aplica el mismo resumen a los agentes históricos sin reescribir las
 filas ni recalcular el total. La retención sigue aplicándose a estos datos.
 Los registros del proxy y las copias se administran aparte.
 
-**Los datos.** `/data/qrforge.db`, cuatro tablas, mismas columnas e índices, y
-las fechas en **segundos Unix** en disco —lo que dejó escrito Drizzle y lo que da
+**Diseños.** Tras validar el esquema, el arranque crea `qr_designs` si falta.
+Cada QR puede tener un diseño. La clave foránea a `qr_codes.id` usa borrado
+en cascada. Guardar o restablecer solo escribe en `qr_designs`. La redirección
+y el registro de visitas siguen siendo independientes del estilo.
+
+La pantalla `/{id}/design` usa `GET /api/qr/{id}/design` con sesión del titular.
+Devuelve `qr`, `style` (puede ser nulo) y `revision`. El `ETag` incluye la
+revisión del contenido y el estilo actual. En la misma ruta, `PUT` requiere
+origen válido e `If-Match` (428 si falta, 412 si hay cambios). La comprobación
+de titular y revisión ocurre en la transacción de escritura. Se acepta
+`{"style": …}` o `{"reset": true}` hasta 192 KiB. El servidor valida colores,
+formas, texto y ancho del logo y vuelve a codificar el PNG de hasta 160 × 160.
+El listado solo indica si hay diseño mediante `hasDesign`.
+
+**Los datos.** `/data/qrforge.db` conserva las cuatro tablas originales con sus
+columnas e índices. Las fechas se guardan en **segundos Unix** en disco —lo que dejó escrito Drizzle y lo que da
 por hecho `strftime(…, 'unixepoch')`—, ISO en JSON y milisegundos en la entrada.
 Una base que ya existe **no se reinicializa jamás**: se valida y, si le falta algo
 que se usa, se rechaza nombrando la tabla y la columna y nada de su contenido.
