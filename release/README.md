@@ -43,8 +43,9 @@ La regresión histórica contra Node 0.5.0 sigue aparte (`test:compatibilidad`).
 ## Datos
 
 La base contiene usuarios, sesiones, códigos y escaneos; slugs e identidades se
-conservan y las fechas siguen en segundos Unix. No hay archivos de usuario
-asociados: PNG/SVG se generan en el navegador y assets/logos se embeben. WAL/SHM
+conservan y las fechas siguen en segundos Unix. Los diseños personalizados y sus logos reducidos se guardan en la tabla
+adicional `qr_designs` dentro de la misma base. PNG, SVG y PDF se generan en
+el navegador. La versión anterior ignora los diseños al volver atrás. WAL/SHM
 son compañeros de SQLite. Una copia usa la API de backup, nunca sólo copiar el
 `.db` mientras WAL está activo. Se comprueban integridad y claves foráneas.
 También requiere revisión cualquier dato persistente fuera de SQLite.
