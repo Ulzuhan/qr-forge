@@ -2,6 +2,7 @@ import { useText, errorKey, type Key } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { CopyField } from "../components/CopyField";
 import { DeleteDialog } from "../components/DeleteDialog";
+import { useSaved, SavedTile, DesignLink } from "../studio/Saved";
 import { DownloadButtons } from "../components/DownloadButtons";
 import { StatusPill, TypePill } from "../components/QrCard";
 import { QrTile } from "../components/QrTile";
@@ -120,25 +121,7 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
       )}
       <div className="detail-layout">
         <aside className="space-y-4">
-          <div className="panel overflow-hidden">
-            <div className="drafting preview-paper">
-              <QrTile value={value} label={t("qrFor", qr.title)} />
-            </div>
-            <div className="panel-body">
-              {!isStatic && (
-                <>
-                  <p className="label">{t("printed")}</p>
-                  <CopyField value={value} label={t("short")} />
-                </>
-              )}
-              {isStatic && qr.staticKind !== "wifi" && <CopyField value={value} label={t("encoded")} />}
-              <DownloadButtons value={value} filename={"qr-" + qr.id} className="mt-2" />
-              <ButtonLink href={"/" + qr.id + "/edit" + (expired && !isStatic ? "#expiry" : "")} variant="primary" block className="mt-3">
-                <IconEdit size={16} />
-                {t(isStatic ? "edit" : expired ? "changeExpiry" : "change")}
-              </ButtonLink>
-            </div>
-          </div>
+<DetailsArt qr={qr} value={value} isStatic={isStatic} expired={expired}/>
           {!isStatic && !expired && (
             <StatusToggle qr={qr} onChange={(next) => setData({ ...data, qr: next })} />
           )}
@@ -555,4 +538,30 @@ function DetailSkeleton() {
       </div>
     </div>
   );
+}
+
+function DetailsArt({qr,value,isStatic,expired}:{qr:Qr;value:string;isStatic:boolean;expired:boolean}){
+ const {t}=useText()
+ const saved=useSaved(qr,value,true)
+ return (          <div className="panel overflow-hidden">
+            <div className="drafting preview-paper">
+              <SavedTile saved={saved} label={t("qrFor",qr.title)}><QrTile value={value} label={t("qrFor", qr.title)} /></SavedTile>
+            </div>
+            <div className="panel-body">
+              {!isStatic && (
+                <>
+                  <p className="label">{t("printed")}</p>
+                  <CopyField value={value} label={t("short")} />
+                </>
+              )}
+              {isStatic && qr.staticKind !== "wifi" && <CopyField value={value} label={t("encoded")} />}
+              <DesignLink id={qr.id}/>
+              <DownloadButtons saved={saved} value={value} filename={"qr-" + qr.id} className="mt-2" />
+              <ButtonLink href={"/" + qr.id + "/edit" + (expired && !isStatic ? "#expiry" : "")} variant="primary" block className="mt-3">
+                <IconEdit size={16} />
+                {t(isStatic ? "edit" : expired ? "changeExpiry" : "change")}
+              </ButtonLink>
+            </div>
+          </div>
+)
 }

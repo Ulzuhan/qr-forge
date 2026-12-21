@@ -7,9 +7,9 @@
  * la pantalla que corresponda; las rutas siguen siendo las de siempre y una
  * recarga directa funciona porque el servidor las sirve.
  */
-import { ToolHeader, SignIn, useNavigation } from "./suite/ToolHeader";
+import { ToolHeader, SignIn, useNavigation, choose } from "./suite/ToolHeader";
 import { useText } from "./lib/i18n";
-import { StrictMode, useEffect } from "react";
+import { lazy, Suspense, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 
 import "./styles.css";
@@ -26,7 +26,24 @@ import { NotFound } from "./screens/NotFound";
 import { ToastProvider } from "./ui/Toast";
 import { IconPlus } from "./ui/icons";
 
+const Studio = lazy(() => import("./studio/Studio"));
 const ctx = contexto();
+// Apply explicit preferences on bookmarked private pages once. Leave the
+// shared switcher, prefill parameters and fragment untouched.
+if (ctx.email && location.pathname !== "/") {
+  const url = new URL(location.href);
+  const lang = url.searchParams.get("lang");
+  const theme = url.searchParams.get("kc_theme");
+  if (lang && ["es", "en", "de", "fr"].includes(lang)) {
+    choose(lang);
+    url.searchParams.delete("lang");
+  }
+  if (theme && ["light", "dark", "system"].includes(theme)) {
+    document.dispatchEvent(new CustomEvent("kc:set-theme", {detail: theme}));
+    url.searchParams.delete("kc_theme");
+  }
+  if (url.href !== location.href) history.replaceState(history.state,"",url);
+}
 
 function Screen() {
   switch (ctx.pagina) {
@@ -34,6 +51,8 @@ function Screen() {
       return <Dashboard baseUrl={ctx.publicUrl} />;
     case "new":
       return <NewQr baseUrl={ctx.publicUrl} initial={ctx.intencion} />;
+    case "design":
+      return <Suspense fallback={<div aria-busy="true" className="skeleton h-96"/>}><Studio id={ctx.qrId} baseUrl={ctx.publicUrl}/></Suspense>;
     case "detail":
       return <Detail id={ctx.qrId} baseUrl={ctx.publicUrl} />;
     case "edit":

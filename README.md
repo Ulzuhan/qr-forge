@@ -4,7 +4,7 @@ Dynamic and static QR codes, self-hosted. The printed QR never changes: you chan
 
 **React in the browser, Go on the server.** Since 0.6.0, a single Go process
 serves the API, authentication, redirects and embedded Vite assets. QR previews
-and PNG/SVG generation stay in the browser. The production image has no Node,
+and PNG/SVG/PDF generation stay in the browser. The production image has no Node,
 npm or browser runtime; Node is needed only to build the frontend and run tests.
 
 [![CI](https://github.com/Ulzuhan/qr-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/Ulzuhan/qr-forge/actions/workflows/ci.yml)
@@ -35,6 +35,25 @@ changes you still want. The same check protects pausing, resuming and deletion.
 API clients can send the quoted `ETag` from `GET /api/qr/{id}` as `If-Match`
 on `PATCH` and `DELETE`. A stale version returns `412`. Requests without the
 header retain their previous behaviour.
+
+### Design a code
+
+Choose **Create and design** when creating a code or open **Design** from a
+preview or detail page. At `/{id}/design`, Content shows the data encoded in the
+QR. For a dynamic code it also shows the current destination. Editing content
+uses the existing editor. Save your design before leaving the page.
+
+Start with a template or reuse a saved design from your account. Customize
+colors, shapes, the frame, caption and logo. Switching tabs, language or theme
+keeps the draft. The browser reduces a custom logo to a 160 × 160 PNG. Saving
+stores that PNG with the style. Reset and save to remove the custom design.
+The original file stays on the device. Printed copies keep their appearance.
+
+The browser checks the rendered QR against its payload without opening a link.
+Resolve any warnings before saving or exporting. Download PNG, SVG or a
+single-page PDF at 512, 1024 or 2048 pixels wide. PDF embeds the raster at
+300 dpi. Black and white is a download option and leaves your design intact.
+Test a printed sample on actual phones before printing a batch.
 
 The dashboard renders 25 codes per page. Search, filters and sorting apply to
 the entire list returned by the API. A QR preview and its PNG and SVG downloads
@@ -166,7 +185,7 @@ origin/OIDC, then use `docker compose up -d --build`. See
 | `internal/httpapi` | HTTP API, authorization, HTML, redirects and bounded scan queue |
 | `internal/auth` | OIDC discovery, PKCE and back-channel logout |
 | `internal/store` | Explicit SQL, transactions, sessions and retention |
-| `web/src` | React interface: `screens/` (one per page), `components/`, a small `ui/` kit, hand-drawn QR rendering and PNG/SVG downloads |
+| `web/src` | React interface: `screens/` (one per page), `components/`, a small `ui/` kit, QR rendering, the design studio and PNG/SVG/PDF downloads |
 | `internal/web` | Embedded Vite assets; generated output is not versioned |
 | `scripts` | Isolated HTTP, browser and historical compatibility tests |
 
@@ -206,7 +225,10 @@ See [CONTRATOS.md](CONTRATOS.md) for behavior and regression coverage.
 SQLite through Go's `database/sql` and `modernc.org/sqlite`, with explicit SQL
 in `internal/store/`. No Node or Drizzle is required at runtime. The existing
 schema is preserved: `users`, `sessions`, `qr_codes` and `qr_scans`; timestamps
-on disk remain Unix seconds.
+on disk remain Unix seconds. Startup adds a separate `qr_designs` table.
+Only customized codes need a row. Deleting the code also deletes its design.
+The redirect handler never reads designs. To roll back, stop the current writer
+and restart the previous binary on the same database, keeping the extra table.
 
 The application enables WAL and foreign keys. One connection handles writes and
 the dashboard. A dedicated read-only connection resolves printed QR codes from

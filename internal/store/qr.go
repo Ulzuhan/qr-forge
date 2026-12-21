@@ -152,7 +152,7 @@ func (s *Store) ListarQR(ctx context.Context, userID string) ([]QRConCuenta, err
 	filas, err := s.db.QueryContext(ctx,
 		`SELECT q.id, q.user_id, q.type, q.destination_url, q.static_payload, q.static_kind,
 		 q.title, q.description, q.campaign, q.is_active, q.expires_at, q.created_at, q.updated_at,
-		 (SELECT COUNT(*) FROM qr_scans s WHERE s.qr_id = q.id) AS scan_count
+		 (SELECT COUNT(*) FROM qr_scans s WHERE s.qr_id = q.id) AS scan_count, EXISTS(SELECT 1 FROM qr_designs d WHERE d.qr_id=q.id)
 		 FROM qr_codes q WHERE q.user_id = ? ORDER BY q.created_at DESC, q.id`, userID)
 	if err != nil {
 		return nil, err
@@ -168,7 +168,7 @@ func (s *Store) ListarQR(ctx context.Context, userID string) ([]QRConCuenta, err
 		var creado, actualizado int64
 		if err := filas.Scan(&q.ID, &q.UserID, &q.Type, &q.DestinationURL, &q.StaticPayload,
 			&q.StaticKind, &q.Title, &q.Description, &q.Campaign, &activo, &expira,
-			&creado, &actualizado, &q.ScanCount); err != nil {
+			&creado, &actualizado, &q.ScanCount, &q.HasDesign); err != nil {
 			return nil, err
 		}
 		q.IsActive = activo != 0

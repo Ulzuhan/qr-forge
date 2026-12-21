@@ -87,6 +87,9 @@ func (s *Server) listarQR(w http.ResponseWriter, r *http.Request) {
 	for _, f := range filas {
 		fila := qrJSON(f.QR)
 		fila["scanCount"] = f.ScanCount
+		if f.HasDesign {
+			fila["hasDesign"] = true
+		}
 		lista = append(lista, fila)
 	}
 	escribirJSON(w, http.StatusOK, map[string]any{"qrs": lista})

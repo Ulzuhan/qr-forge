@@ -71,6 +71,10 @@ func Open(ruta string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.attachDesigns(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("tabla de diseños: %w", err)
+	}
 	s.impresos, err = abrirLector(db)
 	if err != nil {
 		db.Close()

@@ -6,6 +6,7 @@ import { Button, ButtonLink } from "../ui/Button";
 import { Pill } from "../ui/Pill";
 import { IconBolt, IconBox, IconEdit, IconTrash, IconScan, IconChart, IconEye } from "../ui/icons";
 import { CopyButton } from "./CopyField";
+import { useSaved, SavedTile, DesignLink } from "../studio/Saved";
 import { DownloadButtons } from "./DownloadButtons";
 import { QrArt } from "./QrArt";
 
@@ -59,12 +60,13 @@ export function printedValue(qr: Qr, base: string) {
 export function Preview({ qr, baseUrl }: { qr: Qr; baseUrl: string }) {
   const { t } = useText();
   const value = printedValue(qr, baseUrl);
+  const saved=useSaved(qr,value);
   const dynamic = qr.type === "dynamic";
   return (
     <div className="code-preview">
       <div className="preview-paper drafting">
         <div className="paper">
-          <QrArt value={value} label={t("qrFor", qr.title)} />
+          <SavedTile saved={saved} label={t("qrFor",qr.title)}><QrArt value={value} label={t("qrFor", qr.title)} /></SavedTile>
         </div>
       </div>
       <div className="preview-data">
@@ -76,7 +78,8 @@ export function Preview({ qr, baseUrl }: { qr: Qr; baseUrl: string }) {
         <p className="hint">{t(dynamic ? "destination" : "fixed")}</p>
         <p className="font-mono text-sm line-clamp-3">{targetOf(qr)}</p>
         <p className="hint">{t(dynamic ? "unchanged" : "staticLock")}</p>
-        <DownloadButtons value={value} filename={"qr-" + qr.id} className="mt-5" />
+        <DesignLink id={qr.id}/>
+              <DownloadButtons saved={saved} value={value} filename={"qr-" + qr.id} className="mt-5" />
         <ButtonLink variant="primary" block className="mt-2" href={"/" + qr.id + "/edit"}>
           <IconEdit size={16} />
           {t(dynamic ? "change" : "edit")}
@@ -108,6 +111,7 @@ export function QrCard({
   const { lang, t } = useText();
   const dynamic = qr.type === "dynamic";
   const value = printedValue(qr, baseUrl);
+  const saved=useSaved(qr,value);
   return (
     <article className="code-item" data-active={selected}>
       <div className="code-row">
@@ -121,7 +125,7 @@ export function QrCard({
         >
           <span className="sr-only">{t("preview")} </span>
           <span className="mini-paper" aria-hidden="true">
-            <QrArt value={value} label={t("qrFor", qr.title)} />
+            <SavedTile saved={saved} label={t("qrFor",qr.title)}><QrArt value={value} label={t("qrFor", qr.title)} /></SavedTile>
           </span>
           <span className="min-w-0">
             <span className="flex items-center gap-2 flex-wrap">

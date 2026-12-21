@@ -1,3 +1,4 @@
+import { translator } from "../studio/i18n";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { crearQr, editarQr, type Qr, type StaticKind } from "../lib/api";
 import {
@@ -51,7 +52,7 @@ type Props =
  * se escribe. Un dinámico ya creado no cambia nunca de imagen, y aquí se ve.
  */
 export function QrEditor(props: Props) {
-  const { t } = useText();
+  const { t, lang } = useText();
   const router = useNavigation();
   const editing = props.mode === "edit" ? props.qr : null;
   const initial = props.mode === "create" ? (props.initial ?? null) : null;
@@ -137,6 +138,9 @@ export function QrEditor(props: Props) {
   const tooLong = useMemo(() => Boolean(previewValue && !qrMatrix(previewValue)), [previewValue]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    prepare(false);
+  };
+  const prepare = (design: boolean) => {
     if (busy || review || error === "conflict") return;
     setError(null);
     if (!title.trim()) return setError("invalid");
@@ -144,9 +148,9 @@ export function QrEditor(props: Props) {
     if (dynamic && customSlug.trim() && !slug) return setError("invalidSlug");
     if (tooLong) return setError("tooLong");
     if (changed) setReview(true);
-    else void save();
+    else void save(design);
   };
-  async function save() {
+  async function save(design=false) {
     if (busy) return;
     setBusy(true);
     try {
@@ -173,7 +177,7 @@ export function QrEditor(props: Props) {
         }
         const { id } = await crearQr(body);
         flash({ tone: "ok", title: t("createdCode"), body: t(dynamic ? "unchanged" : "staticLock") });
-        router.push("/" + id);
+        router.push("/" + id+(design?"/design":""));
       }
     } catch (err) {
       setError(errorKey(err));
@@ -540,6 +544,7 @@ export function QrEditor(props: Props) {
             <ButtonLink href={editing ? "/" + editing.id : "/"} variant="ghost">
               {t("cancel")}
             </ButtonLink>
+            {!editing&&<Button type="button" data-design="" onClick={e => { if (e.currentTarget.form?.reportValidity()) prepare(true); }} disabled={busy || tooLong}>{translator(lang)("createDesign")}</Button>}
             {editing && error === "conflict" ? (
               <ButtonLink href={"/" + editing.id + "/edit"} target="_blank" rel="noopener noreferrer" variant="primary">
                 {t("latestTab")} <IconArrowRight size={16} />
@@ -564,7 +569,7 @@ export function QrEditor(props: Props) {
             <Button disabled={busy} variant="ghost" onClick={() => setReview(false)}>
               {t("cancel")}
             </Button>
-            <Button variant="primary" loading={busy} onClick={save}>
+            <Button variant="primary" loading={busy} onClick={()=>save()}>
               {t("confirm")}
             </Button>
           </>

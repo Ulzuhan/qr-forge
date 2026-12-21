@@ -30,7 +30,7 @@ export function DestinationDemo({ baseUrl }: { baseUrl: string }) {
             <span>{t("festival")}</span>
           </div>
           <div className="ticket-stub">
-            <QrArt value={baseUrl} label={t("qrFor", "QR-Forge")} />
+            <QrArt rounded value={baseUrl} label={t("qrFor", "QR-Forge")} />
             <span>F–26 / 001</span>
           </div>
         </div>

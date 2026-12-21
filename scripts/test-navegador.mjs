@@ -310,6 +310,35 @@ try {
   check("la ficha explica el límite de registro", (await pagina.locator(".scan-info").innerText()).includes("30 visits"), true);
   check("la URL impresa permanece tras editar", await pagina.locator(".copy-value").inputValue(), corta);
 
+  console.log("\nDiseño visual de un código ya impreso");
+  await pagina.locator(`a[href="/${slug}/design"]`).click();
+  await pagina.locator(".ink input:not([type=color])").first().fill("#114433");
+  async function guardarEstilo() {
+    const [res] = await Promise.all([
+      pagina.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/design")),
+      pagina.locator(".save-style").click(),
+    ]);
+    check("se guarda el diseño", res.status(), 200);
+    await pagina.locator(".save-style:disabled").waitFor();
+    return res.json();
+  }
+  check("se aplica el color", (await guardarEstilo()).style.a, "#114433");
+  await pagina.locator(".return a").click();
+  await pagina.locator(".preview-paper img").waitFor();
+  const [pngConEstilo] = await Promise.all([
+    pagina.waitForEvent("download", { timeout: 20_000 }),
+    pagina.getByRole("button", { name: /png/i }).first().click(),
+  ]);
+  check("el PNG personalizado conserva la URL", decodificarPng(await pngConEstilo.path()), corta);
+  await pagina.locator(`a[href="/${slug}/design"]`).click();
+  await pagina.locator(".extra button").last().click();
+  check("el estilo clásico elimina la personalización", (await guardarEstilo()).style ?? null, null);
+  await pagina.locator(".return a").click();
+  await pagina.locator(".scan-selected strong").waitFor();
+  const despues = await pagina.locator("text=Total scans").locator("xpath=..").innerText();
+  check("diseñar, leer y descargar no añaden escaneos", /\b2\b/.test(despues), true);
+  check("la URL se conserva al restablecer el diseño", await pagina.locator(".copy-value").inputValue(), corta);
+
   console.log("\nReactivar un QR caducado");
   const vencer = await contexto.request.patch(`${BASE}/api/qr/${slug}`, {
     data: { expiresAt: "2000-01-01T00:00:00Z" }, headers: { Origin: BASE },

@@ -33,6 +33,7 @@ type QR struct {
 type QRConCuenta struct {
 	QR
 	ScanCount int64
+	HasDesign bool
 }
 
 type Escaneo struct {
