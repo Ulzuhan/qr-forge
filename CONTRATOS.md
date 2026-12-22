@@ -137,12 +137,52 @@ registro dijera «3 escaneos escritos» con cero filas en la base.
 **Lecturas y salud.** El panel y las escrituras comparten una conexión.
 `/r/` consulta el estado confirmado en otra conexión al mismo WAL, abierta
 con `mode=ro` y `query_only=1`. `/api/health` consulta ambas con un plazo
-conjunto de dos segundos. `qrforge verificar` ejecuta las comprobaciones
-completas de integridad y claves externas durante el mantenimiento.
+conjunto de dos segundos. Los informes usan una tercera conexión de solo
+lectura, con el mismo WAL y un máximo de una consulta simultánea. La ruta
+de salud queda independiente de la cola de informes. `qrforge verificar`
+ejecuta las comprobaciones completas de integridad y claves externas
+durante el mantenimiento.
 
 **Una base ajena no se adopta.** El arranque distingue tres casos: vacía de
 verdad —se crea el esquema—, con las tablas de QR-Forge —se valida—, y con
 tablas de otra cosa —se rechaza sin tocarla—.
+
+## Informes privados de escaneos
+
+- La vista `/reports/scans` requiere sesión y lleva `noindex` y `no-store`.
+  `GET /api/analytics` limita las dos ventanas a la cuenta autenticada.
+  El navegador envía `X-QR-Owner` con la cuenta esperada en la consulta y
+  en la comprobación `HEAD` previa a cada descarga. Un cambio de cuenta
+  invalida el informe. El servidor resuelve siempre el titular por sesión.
+- `days=7|30|90` selecciona días UTC completos hasta ayer. Por defecto
+  son 30 días. `days=1` selecciona el día en curso. `from` y `to` admiten
+  fechas ISO inclusivas sin combinar con `days`, hasta 365 días. El límite
+  inferior de selección es un año antes del primer día de retención.
+  El periodo anterior termina la víspera y tiene la misma duración.
+- Una transacción de lectura toma los códigos y las visitas de ambas
+  ventanas, respetando el corte de conservación configurado y el instante
+  de consulta. SQLite usa segundos Unix. El JSON usa índices de día UTC
+  desde 1970, título, ID, tipo, campaña actual, recuentos por día y
+  distribuciones agregadas por periodo. No incluye destinos, payloads,
+  descripciones ni visitas individuales. Las categorías de clientes
+  antiguos se calculan al leerlos. Los países se validan antes de agregarlos.
+- La campaña vigente determina a qué grupo se atribuye el histórico
+  de un código en ambas ventanas. Se conservan los datos originales.
+  Un día sin registros en toda la cuenta se muestra como desconocido.
+  Para un QR ya creado se admite cero cuando hay actividad en otro QR
+  de la cuenta. Los estáticos quedan sin seguimiento. Los días fuera de
+  conservación y anteriores a la creación tienen estados propios.
+  El primer día retenido si está cortado, y hoy, son parciales. Solo se
+  comparan periodos completos. El divisor de la media son los días con datos.
+- El CSV incluye todas las páginas del filtro. Conserva las fechas UTC,
+  nombres localizados, totales, cobertura, intervalos y días de retención.
+  Distingue el cero numérico de la celda vacía para cifras desconocidas.
+  Los campos de texto se entrecomillan y se neutralizan los prefijos
+  de fórmula. La descarga local se cancela si no se confirma la sesión.
+- Los cambios internos de selección, campaña, búsqueda y página usan el
+  fragmento de URL. La lectura de informes deja intacto el contrato de
+  estadísticas individuales, las redirecciones impresas y la escritura
+  de visitas. No añade tablas, índices ni migraciones.
 
 ## Lo que cambia a propósito, y por qué
 

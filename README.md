@@ -94,7 +94,8 @@ bounded queue may drop analytics under heavy load while redirects continue.
 The server reports the number dropped in aggregate once per minute and on
 shutdown when the count is nonzero.
 
-Use touch or the arrow keys to inspect individual dates. The 30 UTC days include
+On the individual code's detail page, use touch or the arrow keys to inspect
+individual dates. Its 30 UTC days include
 today and the preceding 29 dates, including dates with no scans. The total and
 country breakdown cover the entire retained history. `countryCount` counts all
 reported countries while `countries` lists the ten most frequent ones.
@@ -105,6 +106,30 @@ raw User-Agent strings. The rate limiter uses a process-local key in memory.
 The API also summarises older browser identifiers on read. Previous rows keep
 their original values until retention removes them. Totals can include earlier
 previews. Check reverse proxy logging separately.
+
+## Comparing campaigns and exporting scans
+
+Open **Analytics** from the library or an individual code. The private
+report at `/reports/scans` starts with the last 30 complete UTC days. Select
+7 or 90 days, open the calendar for today or enter an inclusive date range
+of up to 365 days. The preceding period has the same length. Use Compare to
+put two dynamic QR codes or two campaigns with tracking side by side.
+
+The report groups both periods by **current campaign**. Moving a code changes
+the group containing its past visits without modifying any scans. An existing
+code with no recorded visits gets a zero only when another code in the account
+has a recorded visit that day. A silent account leaves a gap. The event log
+cannot establish service uptime. Dates before creation or outside retention
+and static codes are labelled separately. Today and a partially retained first
+day are incomplete. Totals and averages use days with data. Changes require
+complete periods.
+
+Switch between the chart and its daily table, or inspect aggregate country,
+device and browser breakdowns. The QR list supports search, campaign and
+tracking filters. CSV export includes **every matching row across pages**,
+UTC dates, totals and coverage. Check the preview, choose the separator and
+whether to include the preceding period where applicable. The browser prepares each file locally
+and checks that the session still belongs to the same user before saving it. A download may contain private QR titles, IDs and campaign names.
 
 ## Access
 

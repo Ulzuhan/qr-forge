@@ -1,3 +1,4 @@
+import { ReportLink } from "../components/ReportLink";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -131,6 +132,7 @@ export function Detail({
             <Palette />
             {t("editDesign")}
           </button>
+          <ReportLink id={q.id} className="control" />
           <a className="quiet" data-full href={"/" + encodeURIComponent(q.id)}>
             {t(dyn ? "stats" : "full")} <ArrowUpRight />
           </a>

@@ -1,1 +1,1 @@
-{"deploy":"manual","reason":"Check additive library tables, per-account isolation, existing designs, printed links and scan histories. Rehearse returning to v0.10.0 on the same database before activation."}
+{"deploy":"manual","reason":"Verify owner-only aggregate reports, UTC coverage, printed redirects and retained scan histories on a snapshot. Rehearse rollback to v0.11.0 with one writer before activation."}

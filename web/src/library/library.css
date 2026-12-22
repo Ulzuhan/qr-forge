@@ -409,6 +409,8 @@
   white-space: nowrap;
 }
 .qrf-library .total {
+  white-space: nowrap;
+  flex: none;
   color: var(--dim);
   font-weight: 670;
   background: color-mix(in srgb, var(--soft) 45%, var(--line));
@@ -2581,4 +2583,25 @@ body:has(.qrf-library .modal[open]) {
   #app[data-page="dashboard"] .kn .kn-bar {
     width: calc(100% - 24px);
   }
+}
+
+.qrf-library .overview-link {
+  margin-left:auto;
+  min-height:44px;
+  flex:none;
+}
+.qrf-library a.scan-report-link {
+  display:inline-flex;
+  gap:8px;
+  justify-content:center;
+  align-items:center;
+  color:var(--accent);
+  font-weight:670;
+}
+@media(max-width:740px){
+  .qrf-library .headline .overview-link {padding:0;width:40px;height:40px;min-height:40px}
+  .qrf-library .overview-link span {display:none}
+}
+@media(max-width:380px){
+  .qrf-library .headline .total {display:none}
 }

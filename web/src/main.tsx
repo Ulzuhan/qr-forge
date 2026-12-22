@@ -26,6 +26,7 @@ import { NotFound } from "./screens/NotFound";
 import { ToastProvider } from "./ui/Toast";
 import { IconPlus } from "./ui/icons";
 
+const Analytics = lazy(() => import("./analytics/Analytics"));
 const Studio = lazy(() => import("./studio/Studio"));
 const ctx = contexto();
 // Apply explicit preferences on bookmarked private pages once. Leave the
@@ -47,6 +48,12 @@ if (ctx.email && location.pathname !== "/") {
 
 function Screen() {
   switch (ctx.pagina) {
+    case "analytics":
+      return (
+        <Suspense fallback={<div aria-busy="true" className="skeleton h-96" />}>
+          <Analytics owner={ctx.reportOwner} />
+        </Suspense>
+      );
     case "dashboard":
       return <Dashboard baseUrl={ctx.publicUrl} />;
     case "new":
@@ -82,7 +89,7 @@ function App() {
       <ToolHeader current="qr-forge" languageNote="" showSwitcher={ctx.enlacesPie} signedIn={Boolean(ctx.email)}>
         {ctx.email ? (
           <>
-            {ctx.pagina !== "dashboard" && ctx.pagina !== "new" && (
+            {ctx.pagina !== "dashboard" && ctx.pagina !== "new" && ctx.pagina !== "analytics" && (
               <a className="top-action" href="/new" aria-label={text("newQR")}>
                 <IconPlus size={15} />
                 <span>{text("newQR")}</span>

@@ -946,3 +946,10 @@ main .btn:focus-visible,.pick:focus-visible {outline-offset:-3px}
   .scan-col[data-selected=true] span { background: Highlight; }
   .scan-plot:focus-within { outline: 2px solid Highlight; }
 }
+
+.report-path {padding:0 1.25rem 1rem;display:flex;justify-content:flex-end}
+.report-path .scan-report-link {
+  display:inline-flex;align-items:center;gap:.45rem;color:var(--qr-ember);
+  font-size:.94rem;font-weight:680;min-height:36px;
+}
+.report-path .scan-report-link:hover {text-decoration:underline}

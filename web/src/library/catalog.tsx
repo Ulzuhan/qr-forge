@@ -1,3 +1,4 @@
+import { ReportLink } from "../components/ReportLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Star,
@@ -245,13 +246,14 @@ export function Toolbar({
             aria-label={t("library")}
             onClick={openNav}
           >
-            <span>{title}</span>
+            <span>{compact && title === t("mine") ? t("shortMine") : title}</span>
             <ChevronDown />
           </button>
           <span className="total" aria-live="polite">
             {num(count)}
           </span>
         </div>
+        <ReportLink className="control overview-link" />
         <button className="primary new" onClick={add} data-new>
           <Plus />
           {t("new")}

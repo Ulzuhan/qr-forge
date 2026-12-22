@@ -340,6 +340,31 @@ try {
   check("diseñar, leer y descargar no añaden escaneos", /\b2\b/.test(despues), true);
   check("la URL se conserva al restablecer el diseño", await pagina.locator(".copy-value").inputValue(), corta);
 
+  console.log("\nInforme y CSV de la cuenta con sesión HTTPS");
+  await pagina.locator("a[data-report]").click();
+  await pagina.locator("#report .specific").waitFor();
+  check("la ficha enlaza al informe del mismo QR", new URLSearchParams(new URL(pagina.url()).hash.slice(1)).get("focus"), "q:" + slug);
+  // La prueba también puede cruzar medianoche. Abarca ayer y hoy UTC.
+  const hoy = Math.floor(Date.now() / 86400000);
+  const dia = n => new Date(n * 86400000).toISOString().slice(0, 10);
+  await pagina.locator(".date-toggle").click();
+  await pagina.locator("[data-to]").fill(dia(hoy));
+  await pagina.locator("[data-from]").fill(dia(hoy - 1));
+  await pagina.locator("dialog [data-apply]").click();
+  await pagina.locator('.graph[aria-valuemax="2"]').waitFor();
+  check("la analítica incluye las dos visitas", await pagina.locator(".metric:first-child strong").textContent(), "2");
+  check("una ventana parcial no indica una variación", await pagina.locator(".metric .delta").count(), 0);
+  await pagina.locator(".export-btn").click();
+  const [csv] = await Promise.all([
+    pagina.waitForEvent("download"),
+    pagina.locator("dialog [data-apply]").click(),
+  ]);
+  const informe = readFileSync(await csv.path(), "utf8");
+  check("CSV UTF-8 con el QR y sin su destino", informe.startsWith("\ufeff") && informe.includes('"' + slug + '"') && !informe.includes("https://"), true);
+  check("consultar y descargar no suma escaneos", (await (await contexto.request.get(BASE+"/api/qr/"+slug+"/stats")).json()).total, 2);
+  await pagina.locator(".code-buttons a").click();
+  await pagina.locator(".scan-selected strong").waitFor();
+
   console.log("\nReactivar un QR caducado");
   const vencer = await contexto.request.patch(`${BASE}/api/qr/${slug}`, {
     data: { expiresAt: "2000-01-01T00:00:00Z" }, headers: { Origin: BASE },

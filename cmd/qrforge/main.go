@@ -161,6 +161,7 @@ func main() {
 		log.Fatalf("no se pudo preparar el servidor: %v", err)
 	}
 
+	servidor.SetScanRetention(retencion)
 	host := os.Getenv("HOSTNAME")
 	if host == "" {
 		host = "127.0.0.1"
