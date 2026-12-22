@@ -98,6 +98,7 @@ export function contexto() {
     pagina: d.page ?? "landing",
     email: d.email ?? "",
     qrId: d.qrId ?? "",
+    reportOwner: d.reportOwner ?? "",
     cuentaUrl: d.accountUrl ?? null,
     sessionUrl: d.sessionUrl ?? null,
     publicUrl: d.publicUrl ?? window.location.origin,

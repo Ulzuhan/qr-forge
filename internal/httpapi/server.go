@@ -34,6 +34,7 @@ type Server struct {
 	publicURL string
 	limitador *limitador
 	ttlSesion time.Duration
+	retencion time.Duration
 	ahora     func() time.Time
 	// Cola acotada de escaneos: la analítica no puede tumbar un redirect ni
 	// abrir una goroutine por petición.
@@ -61,7 +62,7 @@ func New(almacen *store.Store, oidc *auth.Config, publicURL string, ttl time.Dur
 	}
 	return &Server{almacen: almacen, oidc: oidc, discovery: auth.NuevoDiscovery(),
 		verif: auth.NuevoVerificador(), recursos: recursos, publicURL: publicURL,
-		limitador: nuevoLimitador(), ttlSesion: ttl, ahora: time.Now,
+		limitador: nuevoLimitador(), ttlSesion: ttl, ahora: time.Now, retencion: 365 * 24 * time.Hour,
 		escaneos: make(chan store.Visita, 256), escribirEscaneo: almacen.RegistrarEscaneo,
 		plazoEscritura: 5 * time.Second}, nil
 }
@@ -81,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("HEAD /r/{slug}", s.redirigir)
 
 	mux.HandleFunc("GET /api/health", s.salud)
+	mux.HandleFunc("GET /api/analytics", s.analytics)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/library/batch", s.batch)
 	mux.HandleFunc("GET /api/library/folders", s.folderOptions)

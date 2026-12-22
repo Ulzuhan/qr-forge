@@ -44,6 +44,7 @@ var requeridas = map[string][]string{
 type Store struct {
 	db       *sql.DB
 	impresos *sql.DB
+	informes *sql.DB // Independent, read-only WAL snapshots for scan reports.
 	now      func() time.Time
 }
 
@@ -84,6 +85,14 @@ func Open(ruta string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("no se pudo preparar el lector de QR impresos: %w", err)
 	}
+	// Aggregate queries can be expensive. They must never borrow the writer
+	// (including session lookups and scan inserts) or the printed-link reader.
+	s.informes, err = abrirLector(db)
+	if err != nil {
+		s.impresos.Close()
+		db.Close()
+		return nil, fmt.Errorf("no se pudo preparar el lector de informes: %w", err)
+	}
 	return s, nil
 }
 
@@ -113,7 +122,9 @@ func abrirLector(db *sql.DB) (*sql.DB, error) {
 	return lector, nil
 }
 
-func (s *Store) Close() error { return errors.Join(s.impresos.Close(), s.db.Close()) }
+func (s *Store) Close() error {
+	return errors.Join(s.informes.Close(), s.impresos.Close(), s.db.Close())
+}
 
 // AhoraCon inyecta el reloj. Sólo para pruebas: el TTL y la retención se miden
 // en horas y días, y esperarlas de verdad no prueba nada.

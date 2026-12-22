@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { countryDots } from "./web/countryDots";
 
 // El HTML de producción lo sirve Go, no este `index.html`: aquí sólo se
 // construyen los recursos, con nombre por contenido para poder cachearlos
@@ -21,6 +22,11 @@ export default defineConfig({
   publicDir: "../public",
   plugins: [
     react(),
+    {
+      name: "qrforge:country-dots",
+      resolveId(id) { if (id === "virtual:qr-country-dots") return "\0" + id; },
+      load(id) { if (id === "\0virtual:qr-country-dots") return countryDots(); },
+    },
     // `emptyOutDir` vacía el directorio, y ahí dentro vive el único fichero que
     // el repositorio guarda: sin él `go:embed all:dist` no compila en un clon
     // limpio. Se rehace al terminar.

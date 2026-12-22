@@ -4,6 +4,7 @@ import { useMemo } from "react";
 const data = `
 shortSearch|Buscar QR|Search QR|Chercher|QR suchen
 library|Biblioteca|Library|Bibliothèque|Bibliothek
+shortMine|Mis QR|My QRs|Mes QR|Meine QR
 mine|Mis códigos QR|My QR codes|Mes codes QR|Meine QR-Codes
 all|Todos los códigos|All codes|Tous les codes|Alle Codes
 fav|Favoritos|Favorites|Favoris|Favoriten

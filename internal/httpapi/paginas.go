@@ -26,12 +26,13 @@ type datos struct {
 	CSS      []string
 	// Lo que el navegador necesita saber y no puede deducir: quién es, a dónde
 	// apunta la cuenta, cuál es la URL impresa y qué QR se está mirando.
-	Email      string
-	CuentaURL  string
-	SessionURL string
-	PublicURL  string
-	QrID       string
-	Footer     bool
+	Email       string
+	CuentaURL   string
+	SessionURL  string
+	PublicURL   string
+	QrID        string
+	ReportOwner string
+	Footer      bool
 	// Intención de LinkUp, ya validada por el servidor.
 	IntentURL   string
 	IntentTitle string
@@ -64,6 +65,8 @@ func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 	h.Add("Vary", "Accept-Language")
 	estado := http.StatusOK
 	switch d.Pagina {
+	case "analytics":
+		d.Titulo = map[string]string{"en": "Analytics", "es": "Analítica", "fr": "Analyses", "de": "Analysen"}[d.Idioma] + " — QR-Forge"
 	case "new":
 		d.Titulo = d.Meta.Nuevo + " — QR-Forge"
 	case "notfound":
@@ -264,7 +267,7 @@ var plantilla = template.Must(template.New("doc").Parse(
 {{range .CSS}}<link rel="stylesheet" href="{{.}}">
 {{end}}</head>
 <body class="min-h-full flex flex-col">
-<div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .QrID}} data-qr-id="{{.QrID}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .PublicURL}} data-public-url="{{.PublicURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .IntentURL}} data-intent-url="{{.IntentURL}}"{{end}}{{if .IntentTitle}} data-intent-title="{{.IntentTitle}}"{{end}}{{if .IntentFrom}} data-intent-from="{{.IntentFrom}}"{{end}}></div>
+<div id="app" data-page="{{.Pagina}}"{{if .ReportOwner}} data-report-owner="{{.ReportOwner}}"{{end}}{{if .Email}} data-email="{{.Email}}"{{end}}{{if .QrID}} data-qr-id="{{.QrID}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .PublicURL}} data-public-url="{{.PublicURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .IntentURL}} data-intent-url="{{.IntentURL}}"{{end}}{{if .IntentTitle}} data-intent-title="{{.IntentTitle}}"{{end}}{{if .IntentFrom}} data-intent-from="{{.IntentFrom}}"{{end}}></div>
 {{if .JS}}<script type="module" nonce="{{.Nonce}}" src="{{.JS}}"></script>{{end}}
 </body></html>
 `))
@@ -336,6 +339,16 @@ func (s *Server) paginas(w http.ResponseWriter, r *http.Request) {
 	ruta := strings.Trim(r.URL.Path, "/")
 	if ruta == "" {
 		s.portada(w, r)
+		return
+	}
+	// The two-segment path leaves every existing QR slug available.
+	if ruta == "reports/scans" {
+		u := s.usuario(r)
+		if u == nil {
+			aLogin(w, r)
+			return
+		}
+		s.documento(w, r, datos{Pagina: "analytics", ReportOwner: u.ID, Email: u.Email, NoIndex: true})
 		return
 	}
 	partes := strings.Split(ruta, "/")

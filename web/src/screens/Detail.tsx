@@ -1,3 +1,4 @@
+import { ReportLink } from "../components/ReportLink";
 import { useText, errorKey, type Key } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { CopyField } from "../components/CopyField";
@@ -196,6 +197,9 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
                 </div>
                 <div className="panel-body">
                   {total === 0 ? <EmptyScans /> : <ScanChart series={series} />}
+                </div>
+                <div className="report-path">
+                  <ReportLink id={qr.id} />
                 </div>
                 <details className="scan-info">
                   <summary>
