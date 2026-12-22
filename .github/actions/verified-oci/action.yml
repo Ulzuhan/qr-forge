@@ -52,7 +52,7 @@ runs:
         labels: |
           org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
           io.kaicorp.qr-forge.store-contract=qrforge-sqlite-v1
-          io.kaicorp.qr-forge.data-action=ensure-designs-v1
+          io.kaicorp.qr-forge.data-action=ensure-library-v1
           org.opencontainers.image.version=${{ steps.version.outputs.version }}
           io.kaicorp.qr-forge.rollback-image=${{ steps.rollback.outputs.image }}
         provenance: mode=max
