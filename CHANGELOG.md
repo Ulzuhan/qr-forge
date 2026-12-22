@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-22
+
+- Compare scans by dynamic QR code or current campaign over matching UTC
+  periods. Distinguish days with no coverage from measured zeroes.
+- Explore daily trends, countries, devices and browsers in private reports.
+  Preview and export filtered CSV files across all pages in the browser.
+- Read existing scan records without changing the SQLite schema, printed
+  links, designs or folders.
+
 ## 0.11.0 — 2026-12-22
 
 - Browse the QR library as a grid or list. Organize codes in private folders
