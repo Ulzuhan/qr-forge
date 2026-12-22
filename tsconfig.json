@@ -4,7 +4,8 @@
     "lib": [
       "DOM",
       "DOM.Iterable",
-      "ES2022"
+      "ES2022",
+      "ES2023.Intl"
     ],
     "module": "ESNext",
     "moduleResolution": "Bundler",

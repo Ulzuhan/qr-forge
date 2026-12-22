@@ -128,7 +128,7 @@ def verify(layout, expected, source, expected_arches=SUPPORTED_ARCHES):
         if (config.get("architecture") != arch or config.get("os") != "linux"
                 or labels.get("org.opencontainers.image.revision") != source
                 or labels.get("io.kaicorp.qr-forge.store-contract") != "qrforge-sqlite-v1"
-                or labels.get("io.kaicorp.qr-forge.data-action") != "ensure-designs-v1"
+                or labels.get("io.kaicorp.qr-forge.data-action") != "ensure-library-v1"
                 or not re.fullmatch(re.escape(REPOSITORY) + r"@sha256:[a-f0-9]{64}", ROLLBACK)
                 or labels.get("io.kaicorp.qr-forge.rollback-image") != ROLLBACK):
             raise Refused("runtime provenance/rollback contract labels differ")

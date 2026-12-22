@@ -16,6 +16,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import jsQR from "jsqr";
+import { unzipSync } from "fflate";
 import { PNG } from "pngjs";
 import QRCode from "qrcode";
 
@@ -367,6 +368,45 @@ try {
   await apagado.close();
 
   await pagina.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  console.log("\nBiblioteca, duplicado y descarga en grupo");
+  const original = pagina.locator(`[data-row="${slug}"]`);
+  await pagina.locator('[data-status="paused"]').click();
+  await original.locator(".star").click();
+  await original.locator('.star[aria-pressed="true"]').waitFor();
+  await pagina.locator('[data-scope="fav"]').click();
+  await original.locator(".name").click();
+  await pagina.locator(".detail [data-cmd=duplicate]").click();
+  await pagina.locator("input[name=title]").fill("Second sign");
+  await pagina.locator("[data-save]").click();
+  await pagina.locator("dialog.detail").waitFor();
+  const biblioteca = await (await contexto.request.get(BASE + "/api/library")).json();
+  const fuente = biblioteca.qrs.find(q => q.id === slug);
+  const copia = biblioteca.qrs.find(q => q.title === "Second sign");
+  check("la organización conserva destino, estado y escaneos",
+    [fuente.destinationUrl, fuente.isActive, fuente.library.favorite, fuente.scanCount],
+    [nuevoDestino, false, true, 2]);
+  check("la copia usa otra URL y empieza sin visitas",
+    [copia.id !== slug, copia.destinationUrl, copia.library.favorite, copia.scanCount],
+    [true, nuevoDestino, false, 0]);
+  await pagina.keyboard.press("Escape");
+  await pagina.locator("dialog").waitFor({ state: "hidden" });
+  await pagina.locator('[data-scope="all"]').click();
+  await pagina.locator('[data-status=""]').click();
+  await pagina.locator(`[data-row="${copia.id}"]`).waitFor();
+  await pagina.locator(".sel-info input").click();
+  await pagina.locator("[data-batch=download]:visible").click();
+  check("el resumen identifica los dos QR", await pagina.locator("[data-eligible]").innerText(), "2");
+  const [archivo] = await Promise.all([
+    pagina.waitForEvent("download", { timeout: 30_000 }),
+    pagina.locator("[data-apply]").click(),
+  ]);
+  const svg = unzipSync(readFileSync(await archivo.path()));
+  check("el ZIP incluye un SVG por identificador", Object.keys(svg).sort(),
+    [`qr-${slug}.svg`, `qr-${copia.id}.svg`].sort());
+  await pagina.locator("[data-done]").click();
+  const trasZip = await (await contexto.request.get(BASE + "/api/library")).json();
+  check("descargar conserva las visitas", trasZip.qrs.find(q => q.id === slug).scanCount, 2);
+
   await pagina.getByRole("button", { name: /account/i }).first().click();
   await pagina.getByRole("menuitem", { name: /sign out/i }).click();
   await pagina.waitForTimeout(1500);

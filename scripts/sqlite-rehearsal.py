@@ -30,12 +30,45 @@ DESIGN_DDL = """CREATE TABLE qr_designs (
 DESIGN = ["table", "qr_designs", "qr_designs", DESIGN_DDL]
 
 
+FOLDER_DDL = """CREATE TABLE qr_folders (
+ id TEXT PRIMARY KEY NOT NULL,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ label TEXT NOT NULL,
+ name_key TEXT NOT NULL,
+ color TEXT NOT NULL,
+ revision TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+ UNIQUE(user_id,name_key)
+) WITHOUT ROWID"""
+LIBRARY_DDL = """CREATE TABLE qr_library (
+ qr_id TEXT PRIMARY KEY NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+ folder_id TEXT REFERENCES qr_folders(id) ON DELETE SET NULL,
+ favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0,1)),
+ tags TEXT NOT NULL DEFAULT '[]',
+ stamp TEXT NOT NULL DEFAULT (lower(hex(randomblob(16))))
+) WITHOUT ROWID"""
+INDEX_DDL = "CREATE INDEX qr_library_folder_idx ON qr_library(folder_id)"
+ADDITIONS = [
+    ["table", "qr_folders", "qr_folders", FOLDER_DDL],
+    ["table", "qr_library", "qr_library", LIBRARY_DDL],
+    ["index", "qr_library_folder_idx", "qr_library", INDEX_DDL],
+]
+
+
 def expected_schema(previous, version, lane):
-    if DESIGN in previous:
+    assert DESIGN in previous, "unreviewed design schema"
+    if all(row in previous for row in ADDITIONS):
         return previous
-    assert version == "0.9.2" and lane == "manual", "unreviewed design migration"
-    assert all(row[2] != "qr_designs" for row in previous), "unexpected existing design table"
-    return sorted(previous + [DESIGN], key=lambda row: (row[0], row[1]))
+    assert version == "0.10.0" and lane == "manual", "unreviewed library migration"
+    names = {row[1] for row in ADDITIONS}
+    assert not any(row[1] in names or row[2] in names for row in previous), "partial library schema"
+    return sorted(previous + ADDITIONS, key=lambda row: (row[0], row[1]))
+
+
+def library_record(db):
+    return db.execute("""SELECT f.id,f.user_id,f.label,f.color,f.revision,
+                               l.qr_id,l.favorite,l.tags,l.stamp
+                        FROM qr_library l JOIN qr_folders f ON f.id=l.folder_id
+                        WHERE l.qr_id='cartel'""").fetchone()
 
 
 def inventory(store):
@@ -61,7 +94,13 @@ def main():
     record = root / "sqlite-record.json"
     revoked = hashlib.sha256(("d" * 64).encode()).hexdigest()
     expired = hashlib.sha256(("e" * 64).encode()).hexdigest()
+    style = json.dumps(dict(version=1, preset=0, a="#123456", b="#002244", gradient=False,
+                            bg="#ffffff", area=17, dots="soft", corners="soft", frame="none",
+                            logo="none", image="", cta="Review"))
     if args.phase == "baseline":
+        assert DESIGN in [list(row) for row in schema(db)]
+        db.execute("INSERT INTO qr_designs(qr_id,style) VALUES('cartel',?)", (style,))
+        db.commit()
         now = int(time.time())
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA wal_autocheckpoint=0")
@@ -72,6 +111,7 @@ def main():
         backup = sqlite3.connect(root / "before-update.db")
         db.backup(backup)
         integrity(backup)
+        assert backup.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
         assert backup.execute("SELECT count(*) FROM sessions WHERE id=?", (revoked,)).fetchone() == (1,)
         assert backup.execute("SELECT count(*) FROM qr_scans WHERE scanned_at<?", (now-365*86400,)).fetchone() == (1,)
         state = {"schema": schema(db), "users": db.execute("SELECT id,oidc_sub,created_at FROM users ORDER BY id").fetchall(),
@@ -85,20 +125,27 @@ def main():
         expected = expected_schema(state["schema"], os.environ.get("QRFORGE_ROLLBACK_VERSION"),
                                    json.loads(policy.read_text())["deploy"])
         assert [list(row) for row in schema(db)] == expected, "unexpected DDL change"
-        style = json.dumps(dict(version=1, preset=0, a="#123456", b="#002244", gradient=False,
-                                bg="#ffffff", area=17, dots="soft", corners="soft", frame="none",
-                                logo="none", image="", cta="Review"))
+        assert db.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
         if args.phase == "candidate":
-            assert not db.execute("SELECT 1 FROM qr_designs").fetchone()
-            db.execute("INSERT INTO qr_designs(qr_id,style) VALUES('cartel',?)", (style,))
+            db.execute("""INSERT INTO qr_folders(id,user_id,label,name_key,color)
+                          VALUES('review','user-a','Review','review','#123456')""")
+            db.execute("""INSERT INTO qr_library(qr_id,folder_id,favorite,tags)
+                          VALUES('cartel','review',1,'["lobby"]')
+                          ON CONFLICT(qr_id) DO UPDATE SET folder_id=excluded.folder_id,
+                          favorite=excluded.favorite,tags=excluded.tags""")
             db.commit()
-            with sqlite3.connect(root / "with-design.db") as copy:
+            state["library"] = list(library_record(db))
+            assert state["library"][:4] == ["review", "user-a", "Review", "#123456"]
+            assert state["library"][5:8] == ["cartel", 1, '["lobby"]']
+            with sqlite3.connect(root / "with-library.db") as copy:
                 db.backup(copy)
                 integrity(copy)
                 assert copy.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
+                assert list(library_record(copy)) == state["library"]
         else:
-            assert db.execute("SELECT qr_id,style FROM qr_designs").fetchall() == [("cartel", style)]
+            assert list(library_record(db)) == state["library"]
             print("PASS: exact design schema and saved artwork survived backup and image return")
+            print("PASS: exact library schema, folder, favorite, tags and revisions survived backup and image return")
         assert json.loads(json.dumps(db.execute("SELECT id,oidc_sub,created_at FROM users ORDER BY id").fetchall())) == state["users"]
         assert db.execute("SELECT user_id,destination_url,created_at FROM qr_codes WHERE id='cartel'").fetchone() == ("user-a", "https://example.com/nuevo", state["cartel_created"])
         assert db.execute("SELECT user_id FROM qr_codes WHERE id='dego'").fetchone() == ("user-a",)

@@ -70,6 +70,9 @@ func (s *Store) SaveDesign(ctx context.Context, id, uid, style string, accept fu
 	if err != nil {
 		return Design{}, err
 	}
+	if err = touchLibrary(ctx, tx, id); err != nil {
+		return Design{}, err
+	}
 	d.Style = style
 	return d, tx.Commit()
 }

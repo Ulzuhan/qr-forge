@@ -25,7 +25,7 @@ def make_layout(base, arch="amd64", source=SOURCE, rollback=None):
         (base / "blobs/sha256" / digest).write_bytes(data)
         return {"digest": "sha256:" + digest, "size": len(data)}
     labels = {
-        "io.kaicorp.qr-forge.data-action": "ensure-designs-v1",
+        "io.kaicorp.qr-forge.data-action": "ensure-library-v1",
         "org.opencontainers.image.revision": source,
         "io.kaicorp.qr-forge.store-contract": "qrforge-sqlite-v1",
         "io.kaicorp.qr-forge.rollback-image": rollback or oci.ROLLBACK,

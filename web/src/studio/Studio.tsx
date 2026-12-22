@@ -5,7 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import type { Style, Art } from "./art";
 import { getDesign, putDesign, type RecordDesign } from "./data";
 import { listarQrs, type Qr } from "../lib/api";
-import { printedValue, targetOf } from "../components/QrCard";
+import { printedValue, targetOf } from "../lib/payload";
 import {
   Download,
   ChevronDown,
@@ -746,7 +746,7 @@ function Editor({
       <div className="studio">
         <div className="canvas-wrap">
           <div className="return">
-            <a href={"/" + qr.id}>
+            <a href={new URLSearchParams(location.search).has("library") ? "/?detail=" + encodeURIComponent(qr.id) : "/" + qr.id}>
               <ArrowLeft size={16} />
               {t("details")}
             </a>

@@ -40,13 +40,20 @@ cuando llegue a ella: la release anterior publicada, resuelta sola.
 
 La regresión histórica contra Node 0.5.0 sigue aparte (`test:compatibilidad`).
 
-## Adición de diseños
+## Adición de la biblioteca
 
-La acción de datos `ensure-designs-v1` identifica la creación idempotente
-de `qr_designs`. Solo se acepta añadirla desde 0.9.2 con despliegue manual.
-Se comprueba el SQL exacto de la tabla y que todos los objetos anteriores
-permanecen iguales, además de la persistencia del diseño al copiar y volver
-atrás. Cuando la imagen anterior ya incluye la tabla se exige igualdad total.
+La acción `ensure-library-v1` permite añadir `qr_folders`, `qr_library`
+y el índice `qr_library_folder_idx` desde 0.10.0 por el carril manual.
+El ensayo exige el SQL exacto de los tres objetos y conserva todos los
+objetos anteriores, incluida la tabla `qr_designs` de 0.10.0. Cuando la
+imagen anterior ya trae la biblioteca completa se exige igualdad total.
+Un esquema parcial o modificado bloquea la publicación.
+
+Antes del cambio se guarda el diseño de un QR de prueba. Tras arrancar la
+candidata se comprueban ese diseño y los datos iniciales, se añaden una
+carpeta, un favorito y etiquetas y se verifica su copia con la API de SQLite.
+La imagen anterior debe poder seguir usando la base, con los datos y las
+revisiones de biblioteca intactos para la siguiente actualización.
 
 ## Datos
 

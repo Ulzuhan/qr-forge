@@ -208,6 +208,64 @@ de éxito mantienen el destino, el estado 302 y `Cache-Control: no-store`.
 Se comprueba en `mensajes_test.go` y en el recorrido de navegador que decodifica
 la descarga, cancela y confirma el cambio y vuelve a probar el enlace impreso.
 
+## Biblioteca y campañas (11.3)
+
+Todas las rutas exigen sesión, limitan los datos al propietario y devuelven
+`Cache-Control: no-store`. Para escribir se verifica el origen. El cliente envía
+`X-QR-Owner` con el identificador leído en la biblioteca. Si la sesión cambió
+de cuenta se devuelve `403`. La autorización siempre se obtiene de la sesión.
+
+- `GET /api/library` devuelve `{owner,folders,qrs}` en una única lectura
+  coherente. Cada QR añade `library:{folderId,favorite,tags,revision}` al
+  formato existente con `scanCount` y `hasDesign`. Se conserva `GET /api/qr`.
+  La revisión de biblioteca es independiente de la del QR. Cambia al editar
+  contenido, diseño u organización. Recibir escaneos no invalida la selección.
+- `GET /api/library/folders` entrega `{owner,folders,library}`. El parámetro
+  opcional `qr` solicita la organización del código propio que se está editando.
+  `POST /api/library/folders` crea con `{label,color}`. Máximo de 250 carpetas,
+  nombres únicos por cuenta de hasta 40 caracteres y color `#RRGGBB`.
+  `PUT` con esos mismos campos y `DELETE` en `/api/library/folders/{id}`
+  requieren `If-Match` con la revisión de la carpeta entre comillas. Se
+  devuelve `428` si falta y `412` si cambió. Borrar la carpeta deja sus QR sin
+  carpeta y conserva etiquetas, favoritos, diseños y escaneos.
+- `POST /api/qr` admite `library:{folderId,tags}` y opcionalmente
+  `copyDesign:{id,revision}`. La revisión es la de la biblioteca del origen.
+  Duplicar valida propietario, revisión y cuota en la transacción que crea el
+  código y copia el estilo. Requiere un identificador nuevo generado por el
+  servidor. No se copian visitas ni favoritos. `PATCH /api/qr/{id}` admite
+  `library:{folderId,tags,revision}` junto al `If-Match` del QR. Omitir el
+  objeto conserva la organización. Dentro del objeto son obligatorios tanto
+  `folderId` (cadena vacía para quitar la carpeta) como `tags` (lista vacía
+  para quitar todas las etiquetas). Se conservan los favoritos.
+
+### Acciones de grupo
+
+`POST /api/library/batch` acepta JSON de hasta 192 KiB con `op`, `apply` e
+`items`, de 1 a 1.000 pares únicos `{id,revision}` de biblioteca. La selección
+se fija de forma explícita. El navegador divide selecciones mayores por
+bloques y remite únicamente los elegibles del resumen. Con `apply:false` se
+anticipa el efecto. Con `apply:true` se vuelve a comprobar cada fila en la
+misma transacción que la escritura. Un fallo de almacenamiento revierte la
+petición completa. No se reenvían escrituras sin confirmar.
+
+- `move` y `assign` requieren `value` (carpeta o campaña). Para quitar la
+  asignación se envía literalmente `""`. `tag` añade `tags` sin duplicados,
+  hasta 12 etiquetas de 24 caracteres cada una. `star` y `unstar` gestionan
+  favoritos. `pause` y `resume` solo afectan a dinámicos sin caducar.
+- `download` y `assets` son de lectura con `apply:false`. `assets` admite
+  hasta 24 referencias y añade el estilo cuando lo hay. La descarga en
+  grupo comprueba de nuevo las revisiones al finalizar y excluye los SVG
+  que no reproducen el valor esperado en ambos lectores locales.
+- `results` conserva el orden con `{id,result}`. Los estados son `ok`,
+  `already`, `fixed`, `renewFirst`, `changed`, `notFound`, `invalid` y
+  `unreadable`. La interfaz distingue además una respuesta perdida (`unknown`)
+  de un bloque que nunca salió (`pending`). No hay borrado colectivo.
+
+Las nuevas tablas `qr_folders` y `qr_library` son aditivas. El arranque no
+reescribe códigos, estilos ni registros de visitas existentes. Para volver a
+v0.10.0 se detiene primero el escritor. Se conserva la misma base completa,
+incluidas las tablas que la versión anterior ignora.
+
 ## Cobertura activa
 
 - Suites HTTP de códigos e intención y cierre de sesión con proveedor sintético firmante.
