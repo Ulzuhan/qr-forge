@@ -76,17 +76,17 @@ function lum(hex: string) {
     .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
-export function draw(d: Style, raw: string, width = 1024) {
+export function draw(d: Style, raw: string, width = 1024, maskPattern?: QRCode.QRCodeMaskPattern) {
   const i = d.preset,
     caption = d.cta;
   if (!raw) return null;
   const level = d.logo === "none" ? "M" : "H";
   let code;
   try {
-    code = QRCode.create(raw, { errorCorrectionLevel: level });
+    code = QRCode.create(raw, { errorCorrectionLevel: level, maskPattern });
     // Give a centered logo sufficient space on short payloads.
     if (d.logo !== "none" && code.version < 4)
-      code = QRCode.create(raw, { version: 4, errorCorrectionLevel: "H" });
+      code = QRCode.create(raw, { version: 4, errorCorrectionLevel: "H", maskPattern });
   } catch {
     return null;
   }
@@ -158,10 +158,11 @@ export function draw(d: Style, raw: string, width = 1024) {
     height: size,
     ratio,
     modules: n,
+    mask: code.maskPattern,
     large: d.logo !== "none" && d.area > 20,
   };
 }
-export async function raster(art: Art) {
+export async function raster(art: Pick<Art, "url" | "width" | "height">) {
   const img = new Image();
   img.src = art.url;
   await img.decode();

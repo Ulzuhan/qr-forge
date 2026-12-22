@@ -1,6 +1,8 @@
 import { translator } from "../studio/i18n";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { crearQr, editarQr, type Qr, type StaticKind } from "../lib/api";
+import { restore } from "../library/context";
+import { words } from "../library/model";
+import { crearQr, editarQr, folderOptions, type FolderOptions, type Qr, type StaticKind } from "../lib/api";
 import {
   fromLocalInputValue,
   normalizeSlug,
@@ -10,16 +12,16 @@ import {
   withScheme,
   type WifiFields,
 } from "../lib/format";
-import { buildEmailPayload, buildWifiPayload } from "../lib/payload";
+import { buildEmailPayload, buildWifiPayload, targetOf } from "../lib/payload";
 import { shortUrl } from "../lib/url";
 import { useNavigation } from "../navigation";
 import { Button, ButtonLink } from "../ui/Button";
-import { Field, Input, Switch, Textarea } from "../ui/Field";
+import { Field, Input, Switch, Select, Textarea } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import { Dialog } from "../ui/Dialog";
 import { useText, errorKey, type Key } from "../lib/i18n";
 import { qrMatrix } from "../lib/qr";
-import { TypePill, targetOf } from "./QrCard";
+import { TypePill } from "./QrCard";
 import { Segmented } from "../ui/Segmented";
 import { flash } from "../ui/Toast";
 import {
@@ -66,6 +68,31 @@ export function QrEditor(props: Props) {
   const [title, setTitle] = useState(editing?.title ?? initial?.title ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [campaign, setCampaign] = useState(editing?.campaign ?? "");
+  const [options, setOptions] = useState<FolderOptions | null>(null);
+  const [folder, setFolder] = useState("");
+  const [tagText, setTags] = useState("");
+  const [lookupFailed, lookup] = useState(false);
+  const [attempt, retry] = useState(0);
+  const id = editing?.id ?? "";
+  const fromLibrary = !editing && !initial && new URLSearchParams(location.search).has("library");
+  useEffect(() => {
+    const controller = new AbortController();
+    folderOptions(id, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setOptions(data);
+      const previous = fromLibrary ? restore(data.owner).view : null;
+      setFolder(data.library?.folderId ?? data.folders.find((f) => f.id === previous?.scope)?.id ?? "");
+      setTags(data.library?.tags.join(", ") ?? previous?.tag ?? "");
+      if (previous?.campaign) setCampaign((value) => value || previous.campaign);
+      lookup(false);
+    }, () => {
+      if (!controller.signal.aborted) lookup(true);
+    });
+    return () => controller.abort();
+  }, [id, attempt, fromLibrary]);
+  const tags = words(tagText);
+  const invalidTags = tags.length > 12 || tags.some((k) => Array.from(k).length > 24);
+  const libraryPending = fromLibrary && !options;
   const [customSlug, setCustomSlug] = useState("");
   const [expiresAt, setExpiresAt] = useState(toLocalInputValue(editing?.expiresAt));
 
@@ -141,7 +168,7 @@ export function QrEditor(props: Props) {
     prepare(false);
   };
   const prepare = (design: boolean) => {
-    if (busy || review || error === "conflict") return;
+    if (busy || review || error === "conflict" || invalidTags || libraryPending) return;
     setError(null);
     if (!title.trim()) return setError("invalid");
     if (dynamic && !/^https?:\/\//i.test(next)) return setError("invalidUrl");
@@ -155,6 +182,10 @@ export function QrEditor(props: Props) {
     setBusy(true);
     try {
       const body: Record<string, unknown> = { title: title.trim() };
+      if (options && (folder !== (options.library?.folderId ?? "") ||
+        JSON.stringify(tags) !== JSON.stringify(options.library?.tags ?? []))) {
+        body.library = { folderId: folder, tags, revision: options.library?.revision };
+      }
       if (description.trim() || editing) body.description = description.trim() || null;
       if (campaign.trim() || editing) body.campaign = campaign.trim() || null;
       if (expiresAt !== toLocalInputValue(editing?.expiresAt)) body.expiresAt = fromLocalInputValue(expiresAt);
@@ -175,7 +206,7 @@ export function QrEditor(props: Props) {
           body.staticKind = kind;
           body.staticPayload = staticPayload;
         }
-        const { id } = await crearQr(body);
+        const { id } = await crearQr(body, options?.owner);
         flash({ tone: "ok", title: t("createdCode"), body: t(dynamic ? "unchanged" : "staticLock") });
         router.push("/" + id+(design?"/design":""));
       }
@@ -435,7 +466,7 @@ export function QrEditor(props: Props) {
           </section>
           <details
             className="panel group"
-            open={Boolean(editing?.campaign || editing?.description || editing?.expiresAt || (editing && location.hash === "#expiry")) || undefined}
+            open={Boolean(fromLibrary || options?.library?.folderId || options?.library?.tags.length || editing?.campaign || editing?.description || editing?.expiresAt || (editing && location.hash === "#expiry")) || undefined}
           >
             <summary className="panel-head cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
               <span className="panel-title">
@@ -476,11 +507,29 @@ export function QrEditor(props: Props) {
               <Field id="campaign" label={t("campaign")} optional>
                 <Input
                   id="campaign"
-                  maxLength={100}
+                  maxLength={200}
                   value={campaign}
                   onChange={(e) => setCampaign(e.target.value)}
                 />
               </Field>
+              {options && <>
+                <Field id="libraryFolder" label={t("libFolder")} optional>
+                  <Select id="libraryFolder" value={folder} onChange={(e) => setFolder(e.target.value)}>
+                    <option value="">{t("unfiled")}</option>
+                    {options.folders.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </Select>
+                </Field>
+                <Field id="libraryTags" label={t("libTags")} optional hint={t("tagLimit")} warn={invalidTags}>
+                  <Input id="libraryTags" value={tagText} onChange={(e) => setTags(e.target.value)} autoComplete="off"
+                    placeholder="vip, 2026" aria-invalid={invalidTags}/>
+                </Field>
+              </>}
+              {lookupFailed && (
+                <div role="alert">
+                  {t("failure")}{" "}
+                  <Button variant="ghost" type="button" onClick={() => retry((n) => n + 1)}>{t("retry")}</Button>
+                </div>
+              )}
               <Field
                 id="expiresAt"
                 className="sm:col-span-2"
@@ -544,13 +593,13 @@ export function QrEditor(props: Props) {
             <ButtonLink href={editing ? "/" + editing.id : "/"} variant="ghost">
               {t("cancel")}
             </ButtonLink>
-            {!editing&&<Button type="button" data-design="" onClick={e => { if (e.currentTarget.form?.reportValidity()) prepare(true); }} disabled={busy || tooLong}>{translator(lang)("createDesign")}</Button>}
+            {!editing&&<Button type="button" data-design="" onClick={e => { if (e.currentTarget.form?.reportValidity()) prepare(true); }} disabled={busy || tooLong || invalidTags || libraryPending}>{translator(lang)("createDesign")}</Button>}
             {editing && error === "conflict" ? (
               <ButtonLink href={"/" + editing.id + "/edit"} target="_blank" rel="noopener noreferrer" variant="primary">
                 {t("latestTab")} <IconArrowRight size={16} />
               </ButtonLink>
             ) : (
-              <Button type="submit" variant="primary" loading={busy && !review} disabled={busy || tooLong}>
+              <Button type="submit" variant="primary" loading={busy && !review} disabled={busy || tooLong || invalidTags || libraryPending}>
                 {t(changed ? "compare" : editing ? "save" : "create")}
                 <IconArrowRight size={16} />
               </Button>

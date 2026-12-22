@@ -32,7 +32,16 @@ export type Estadisticas = {
   dailyDays: number;
 };
 
-async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
   const res = await fetch(ruta, {
     ...opciones,
     headers: { ...(opciones?.body ? { "Content-Type": "application/json" } : {}), ...opciones?.headers },
@@ -45,7 +54,7 @@ async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
     } catch {
       /* la respuesta no era JSON */
     }
-    throw new Error(mensaje);
+    throw new ApiError(mensaje, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -53,8 +62,20 @@ async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
 export const listarQrs = () => pedir<{ qrs: QrConCuenta[] }>("/api/qr").then((r) => r.qrs);
 export const verEstadisticas = (id: string) => pedir<Estadisticas>(`/api/qr/${encodeURIComponent(id)}/stats`);
 export const verQr = (id: string) => pedir<{ qr: Qr }>(`/api/qr/${encodeURIComponent(id)}`).then((r) => r.qr);
-export const crearQr = (datos: unknown) =>
-  pedir<{ id: string }>("/api/qr", { method: "POST", body: JSON.stringify(datos) });
+export type FolderOptions = {
+  owner: string;
+  folders: { id: string; label: string }[];
+  library: { revision: string; folderId: string; tags: string[] } | null;
+};
+export const folderOptions = (id: string, signal: AbortSignal) =>
+  pedir<FolderOptions>("/api/library/folders" + (id ? "?qr=" + encodeURIComponent(id) : ""), { signal });
+
+export const crearQr = (datos: unknown, owner?: string) =>
+  pedir<{ id: string }>("/api/qr", {
+    method: "POST",
+    headers: owner ? { "X-QR-Owner": owner } : {},
+    body: JSON.stringify(datos),
+  });
 // Las respuestas anteriores a esta versión no incluían revisión.
 function ifCurrent(qr: Qr): HeadersInit {
   return qr.revision ? { "If-Match": `"${qr.revision}"` } : {};
@@ -62,7 +83,9 @@ function ifCurrent(qr: Qr): HeadersInit {
 
 export const editarQr = (qr: Qr, datos: unknown) =>
   pedir<{ ok: true; revision?: string }>(`/api/qr/${encodeURIComponent(qr.id)}`, {
-    method: "PATCH", headers: ifCurrent(qr), body: JSON.stringify(datos),
+    method: "PATCH",
+    headers: ifCurrent(qr),
+    body: JSON.stringify(datos),
   });
 export const borrarQr = (qr: Qr) =>
   pedir<{ ok: true }>(`/api/qr/${encodeURIComponent(qr.id)}`, { method: "DELETE", headers: ifCurrent(qr) });

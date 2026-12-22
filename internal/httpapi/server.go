@@ -81,6 +81,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("HEAD /r/{slug}", s.redirigir)
 
 	mux.HandleFunc("GET /api/health", s.salud)
+	mux.HandleFunc("GET /api/library", s.library)
+	mux.HandleFunc("POST /api/library/batch", s.batch)
+	mux.HandleFunc("GET /api/library/folders", s.folderOptions)
+	mux.HandleFunc("POST /api/library/folders", s.folder)
+	mux.HandleFunc("PUT /api/library/folders/{id}", s.folder)
+	mux.HandleFunc("DELETE /api/library/folders/{id}", s.folder)
 	mux.HandleFunc("GET /api/qr", s.listarQR)
 	mux.HandleFunc("POST /api/qr", s.crearQR)
 	mux.HandleFunc("GET /api/qr/{id}", s.verQR)
@@ -265,6 +271,11 @@ func (s *Server) exigirUsuario(w http.ResponseWriter, r *http.Request) *store.Us
 	u := s.usuario(r)
 	if u == nil {
 		errorJSON(w, http.StatusUnauthorized, "Not authenticated")
+		return nil
+	}
+	// Optional stale-tab guard. Access itself always follows the authenticated session.
+	if expected := r.Header.Get("X-QR-Owner"); expected != "" && expected != u.ID {
+		errorJSON(w, http.StatusForbidden, "Account changed")
 		return nil
 	}
 	return u

@@ -220,10 +220,26 @@ func (s *Server) crearQR(w http.ResponseWriter, r *http.Request) {
 		nuevo.ExpiresAt = t
 	}
 
+	org, valid := organizationField(cuerpo, false)
+	if !valid {
+		errorJSON(w, 400, "Invalid library fields")
+		return
+	}
+	nuevo.Organization = org
+	if data, has := cuerpo["copyDesign"]; has {
+		var ref store.Reference
+		if !objectValue(data, &ref) || !validRef(ref) || nuevo.SlugPedido != "" {
+			errorJSON(w, 400, "Invalid design source")
+			return
+		}
+		nuevo.CopyDesign = &ref
+	}
 	ctx, cancel := contextoBreve(r)
 	defer cancel()
 	slug, err := s.almacen.CrearQR(ctx, nuevo, entero("QRFORGE_MAX_QRS_PER_USER", 1000, 100000))
 	switch {
+	case errors.Is(err, store.ErrNoEncontrado), errors.Is(err, store.ErrFolderMissing), errors.Is(err, store.ErrModificado), errors.Is(err, store.ErrLibraryValue):
+		libraryFailure(w, err)
 	case errors.Is(err, store.ErrCuota):
 		errorJSON(w, http.StatusInsufficientStorage, "QR quota reached")
 	case errors.Is(err, store.ErrSlugOcupado):
@@ -365,7 +381,17 @@ func (s *Server) editarQR(w http.ResponseWriter, r *http.Request) {
 		c.StaticPayload = &payload
 	}
 
+	org, valid := organizationField(cuerpo, true)
+	if !valid {
+		errorJSON(w, 400, "Invalid library fields")
+		return
+	}
+	c.Organization = org
 	actual, err := s.almacen.ActualizarQR(ctx, id, u.ID, c)
+	if errors.Is(err, store.ErrFolderMissing) {
+		libraryFailure(w, err)
+		return
+	}
 	if err != nil {
 		if errors.Is(err, store.ErrModificado) {
 			errorJSON(w, http.StatusPreconditionFailed, "QR changed")

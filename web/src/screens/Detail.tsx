@@ -561,6 +561,9 @@ function DetailsArt({qr,value,isStatic,expired}:{qr:Qr;value:string;isStatic:boo
                 <IconEdit size={16} />
                 {t(isStatic ? "edit" : expired ? "changeExpiry" : "change")}
               </ButtonLink>
+              <ButtonLink variant="ghost" block className="mt-2" href={"/?detail="+encodeURIComponent(qr.id)+"&duplicate"}>
+                {t("copyDesign")}
+              </ButtonLink>
             </div>
           </div>
 )

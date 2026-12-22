@@ -55,10 +55,33 @@ single-page PDF at 512, 1024 or 2048 pixels wide. PDF embeds the raster at
 300 dpi. Black and white is a download option and leaves your design intact.
 Test a printed sample on actual phones before printing a batch.
 
-The dashboard renders 25 codes per page. Search, filters and sorting apply to
-the entire list returned by the API. A QR preview and its PNG and SVG downloads
-leave a [four-module margin](https://www.qrcode.com/en/howto/code.html) on all
-four sides. Keep that area clear when incorporating a code into a design.
+A QR preview and its PNG and SVG downloads leave a
+[four-module margin](https://www.qrcode.com/en/howto/code.html) on all four
+sides. Keep that area clear when incorporating a code into a design.
+
+## Organizing a library
+
+Switch between cards and a list with 12, 24 (default) or 48 codes per page.
+Search the whole account by name, printed link, destination, description,
+campaign, folder or tag. Use `#tag` for an exact tag. A Wi-Fi code can be found
+by network name and an email code by recipient. Filter by creation date,
+campaign, tag, type or status. An active dynamic code is marked as expiring
+soon during its last seven days. Static codes have no tracking.
+
+Select a page, keep selecting across pages or explicitly select all matching
+results. Review the affected count before moving, tagging, assigning a
+campaign, favoriting, pausing, resuming or downloading. Changing the filters
+clears the selection. A changed or unavailable code is skipped with a reason.
+If the connection drops during a write, check the unconfirmed items before
+trying again. Deleting a folder only unfiles its codes. Irreversible deletion
+is available on the individual detail page.
+
+A group download creates a ZIP in the browser. Each SVG is checked against
+its exact payload with two local readers and its version is checked again
+before inclusion. No destination is visited. Treat these files as sensitive,
+especially Wi-Fi codes. To reuse artwork, duplicate a code and review the
+new destination or static content. The copy gets a new ID and starts with
+zero visits. The source, its printed URL and its history stay intact.
 
 ## Reading the scan chart
 
@@ -225,10 +248,13 @@ See [CONTRATOS.md](CONTRATOS.md) for behavior and regression coverage.
 SQLite through Go's `database/sql` and `modernc.org/sqlite`, with explicit SQL
 in `internal/store/`. No Node or Drizzle is required at runtime. The existing
 schema is preserved: `users`, `sessions`, `qr_codes` and `qr_scans`; timestamps
-on disk remain Unix seconds. Startup adds a separate `qr_designs` table.
-Only customized codes need a row. Deleting the code also deletes its design.
-The redirect handler never reads designs. To roll back, stop the current writer
-and restart the previous binary on the same database, keeping the extra table.
+on disk remain Unix seconds. Startup creates `qr_designs` for custom styles,
+`qr_folders` for private folders and `qr_library` for organization and version
+tracking. Existing codes need no backfill. Deleting a code cascades to its
+style and organization. Redirects do not read these tables. To roll back,
+stop the current writer and restart the previous binary on the same database,
+keeping all three tables. Folder, favorite and tag data will be available
+again when this version is restarted.
 
 The application enables WAL and foreign keys. One connection handles writes and
 the dashboard. A dedicated read-only connection resolves printed QR codes from

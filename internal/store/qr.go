@@ -51,7 +51,9 @@ type NuevoQR struct {
 	Campaign       *string
 	ExpiresAt      *time.Time
 	// SlugPedido vacío significa «asigna uno aleatorio».
-	SlugPedido string
+	SlugPedido   string
+	Organization *Organization
+	CopyDesign   *Reference
 }
 
 // CrearQR resuelve cuota, slug y alta EN UNA TRANSACCIÓN.
@@ -75,6 +77,47 @@ func (s *Store) CrearQR(ctx context.Context, nuevo NuevoQR, maxPorUsuario int) (
 		return "", ErrCuota
 	}
 
+	var style string
+	if nuevo.CopyDesign != nil {
+		ref := nuevo.CopyDesign
+		if nuevo.SlugPedido != "" {
+			return "", ErrLibraryValue
+		}
+		source, err := ownedDesign(ctx, tx, ref.ID, nuevo.UserID)
+		if err != nil {
+			return "", err
+		}
+		o, err := currentOrganization(ctx, tx, source.QR)
+		if err != nil {
+			return "", err
+		}
+		if ref.Revision != o.Revision {
+			return "", ErrModificado
+		}
+		style = source.Style
+		if nuevo.Organization == nil {
+			o.Favorite = false
+			nuevo.Organization = &o
+		}
+	}
+	var org Organization
+	if nuevo.Organization != nil {
+		org = *nuevo.Organization
+	}
+	if err = checkFolder(ctx, tx, nuevo.UserID, org.FolderID); err != nil {
+		return "", err
+	}
+	complete := func(id string) (string, error) {
+		if err := saveOrganization(ctx, tx, id, org); err != nil {
+			return "", err
+		}
+		if style != "" {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO qr_designs(qr_id,style) VALUES(?,?)", id, style); err != nil {
+				return "", err
+			}
+		}
+		return id, tx.Commit()
+	}
 	var expira any
 	if nuevo.ExpiresAt != nil {
 		expira = segundos(*nuevo.ExpiresAt)
@@ -96,7 +139,7 @@ func (s *Store) CrearQR(ctx context.Context, nuevo NuevoQR, maxPorUsuario int) (
 			}
 			return "", err
 		}
-		return nuevo.SlugPedido, tx.Commit()
+		return complete(nuevo.SlugPedido)
 	}
 
 	// Aleatorio: se intenta insertar y se reintenta si choca. Preguntar antes si
@@ -113,7 +156,7 @@ func (s *Store) CrearQR(ctx context.Context, nuevo NuevoQR, maxPorUsuario int) (
 		}
 		err = insertar(slug)
 		if err == nil {
-			return slug, tx.Commit()
+			return complete(slug)
 		}
 		if !esColision(err) {
 			return "", err
@@ -149,7 +192,13 @@ func escanearQR(dst *QR, sc interface{ Scan(...any) error }) error {
 
 // ListarQR: los del dueño, con su recuento de escaneos, más nuevos primero.
 func (s *Store) ListarQR(ctx context.Context, userID string) ([]QRConCuenta, error) {
-	filas, err := s.db.QueryContext(ctx,
+	return listQR(ctx, s.db, userID)
+}
+
+func listQR(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, userID string) ([]QRConCuenta, error) {
+	filas, err := db.QueryContext(ctx,
 		`SELECT q.id, q.user_id, q.type, q.destination_url, q.static_payload, q.static_kind,
 		 q.title, q.description, q.campaign, q.is_active, q.expires_at, q.created_at, q.updated_at,
 		 (SELECT COUNT(*) FROM qr_scans s WHERE s.qr_id = q.id) AS scan_count, EXISTS(SELECT 1 FROM qr_designs d WHERE d.qr_id=q.id)
@@ -241,6 +290,7 @@ func (s *Store) QRPorSlug(ctx context.Context, slug string) (*Redireccion, error
 // venía en el cuerpo»; un puntero a nil interior, «ponlo a null».
 type Cambios struct {
 	Condicion      CondicionQR
+	Organization   *Organization
 	Title          *string
 	Description    **string
 	Campaign       **string
@@ -285,7 +335,7 @@ func (s *Store) ActualizarQR(ctx context.Context, id, userID string, c Cambios) 
 		sets = append(sets, "static_payload = ?")
 		args = append(args, *c.StaticPayload)
 	}
-	return s.modificarQR(ctx, id, userID, c.Condicion, "UPDATE qr_codes SET "+strings.Join(sets, ", "), args...)
+	return s.modificarQR(ctx, id, userID, c.Condicion, c.Organization, "UPDATE qr_codes SET "+strings.Join(sets, ", "), args...)
 }
 
 // CondicionQR se evalúa sobre la fila del propietario dentro de la misma
@@ -293,23 +343,36 @@ func (s *Store) ActualizarQR(ctx context.Context, id, userID string, c Cambios) 
 type CondicionQR func(QR) bool
 
 func (s *Store) BorrarQR(ctx context.Context, id, userID string, condicion CondicionQR) error {
-	_, err := s.modificarQR(ctx, id, userID, condicion, "DELETE FROM qr_codes")
+	_, err := s.modificarQR(ctx, id, userID, condicion, nil, "DELETE FROM qr_codes")
 	return err
 }
 
-func (s *Store) modificarQR(ctx context.Context, id, userID string, condicion CondicionQR, operacion string, args ...any) (*QR, error) {
+func (s *Store) modificarQR(ctx context.Context, id, userID string, condicion CondicionQR, org *Organization, operacion string, args ...any) (*QR, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if condicion != nil {
+	if condicion != nil || org != nil {
 		q, err := qrDelDueno(ctx, tx, id, userID)
 		if err != nil {
 			return nil, err
 		}
-		if !condicion(*q) {
+		if condicion != nil && !condicion(*q) {
 			return nil, ErrModificado
+		}
+		if org != nil {
+			o, e := currentOrganization(ctx, tx, *q)
+			if e != nil {
+				return nil, e
+			}
+			if o.Revision != org.Revision {
+				return nil, ErrModificado
+			}
+			if e = checkFolder(ctx, tx, userID, org.FolderID); e != nil {
+				return nil, e
+			}
+			org.Favorite = o.Favorite
 		}
 	}
 	// RETURNING evita que otra edición se cuele entre el cambio y la lectura
@@ -320,6 +383,14 @@ func (s *Store) modificarQR(ctx context.Context, id, userID string, condicion Co
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNoEncontrado
 		}
+		return nil, err
+	}
+	if org != nil {
+		err = saveOrganization(ctx, tx, id, *org)
+	} else if strings.HasPrefix(operacion, "UPDATE") {
+		err = touchLibrary(ctx, tx, id)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
