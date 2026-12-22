@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-22
+
+- Browse the QR library as a grid or list. Organize codes in private folders
+  and filter by campaign, tag, favorite, date, type or status.
+- Review batch actions across pages and skip codes that have changed since
+  selection. Duplicate a code with a new identifier and a fresh scan count.
+- Download a ZIP of SVGs verified in the browser. Keep printed links, saved
+  designs and scan history intact when adding the library tables.
+
 ## 0.10.0 — 2026-12-21
 
 - Customize QR codes with five templates, logos, colors, module and corner
