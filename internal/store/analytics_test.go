@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -140,4 +141,44 @@ func TestScanReportImportedRowsShareUTCDayAcrossTheCut(t *testing.T) {
 		q.Previous.Devices["device"] != 2 || q.Current.Browsers["browser"] != 3 {
 		t.Fatalf("different time windows: %+v", q)
 	}
+}
+
+// Run with go test -run '^$' -bench '^BenchmarkScanReport$' -benchmem ./internal/store.
+// Populate the database once. Only the read and the validation are timed.
+func BenchmarkScanReport(b *testing.B) {
+	s, err := Open(filepath.Join(b.TempDir(), "reports.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { s.Close() })
+	ctx := b.Context()
+	u, err := s.UpsertUser(ctx, "reports", "reports@example.invalid", nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	id, err := s.CrearQR(ctx, NuevoQR{UserID: u.ID, Title: "Local", Type: "dynamic", DestinationURL: ptr("https://example.invalid")}, 10)
+	if err != nil {
+		b.Fatal(err)
+	}
+	const visits = 100000
+	cut := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	_, err = s.db.ExecContext(ctx, `WITH RECURSIVE v(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM v WHERE i+1<?)
+		INSERT INTO qr_scans(qr_id,scanned_at,country,user_agent)
+		SELECT ?,?+i,'ES','Android' FROM v`, visits, id, cut.Unix()-visits/2)
+	if err != nil {
+		b.Fatal(err)
+	}
+	window := ScanWindow{Since: cut.Add(-24 * time.Hour), From: cut, Until: cut.Add(24 * time.Hour)}
+	classify := func(agent string) (string, string) { return agent, "" }
+	b.ReportAllocs()
+	for b.Loop() {
+		data, err := s.ScanReport(ctx, u.ID, window, classify)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(data) != 1 || data[0].Current.Countries["ES"] != visits/2 || data[0].Previous.Countries["ES"] != visits/2 {
+			b.Fatal("unexpected totals")
+		}
+	}
+	b.ReportMetric(visits, "visits/op")
 }
