@@ -2605,3 +2605,13 @@ body:has(.qrf-library .modal[open]) {
 @media(max-width:380px){
   .qrf-library .headline .total {display:none}
 }
+
+.qrf-library .headline .workshop-link {min-height:44px;flex:none}
+@media(max-width: 1080px) {
+ .qrf-library .headline .workshop-link {padding:0;width:40px;height:40px;min-height:40px}
+ .qrf-library .headline .workshop-link span {display:none}
+}
+@media(max-width: 440px) {
+ .qrf-library .headline .total {display:none}
+ .qrf-library .headline .workshop-link, .qrf-library .headline .overview-link {width:36px}
+}

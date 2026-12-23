@@ -1,5 +1,8 @@
+import { MapPin, ContactRound } from "lucide-react";
+import { structured, type StructuredKind } from "../lib/structured";
+import type { Draft } from "../workshop/model";
 import { translator } from "../studio/i18n";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { restore } from "../library/context";
 import { words } from "../library/model";
 import { crearQr, editarQr, folderOptions, type FolderOptions, type Qr, type StaticKind } from "../lib/api";
@@ -39,6 +42,8 @@ import {
 } from "../ui/icons";
 import { QrTile } from "./QrTile";
 
+const StructuredFields = lazy(() => import("../workshop/StructuredFields"));
+
 /**
  * Lo que otra herramienta ha decidido por quien llega, ya validado por el
  * servidor (internal/httpapi/paginas.go). Aquí sólo se pinta.
@@ -65,6 +70,10 @@ export function QrEditor(props: Props) {
   const [type, setType] = useState<"dynamic" | "static">(editing?.type ?? (initial ? "static" : "dynamic"));
   const [kind, setKind] = useState<StaticKind>(editing?.staticKind ?? "url");
 
+  const [structuredDrafts, setDrafts] = useState<Partial<Record<StructuredKind, Draft>>>({});
+  const [structuredRaw, setStructuredRaw] = useState<Partial<Record<StructuredKind, string>>>(() =>
+    editing && structured(editing.staticKind) ? { [editing.staticKind]: editing.staticPayload ?? "" } : {},
+  );
   const [title, setTitle] = useState(editing?.title ?? initial?.title ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [campaign, setCampaign] = useState(editing?.campaign ?? "");
@@ -144,8 +153,12 @@ export function QrEditor(props: Props) {
         return email.to ? buildEmailPayload(email.to.trim(), email.subject, email.body) : "";
       case "text":
         return text;
+      case "contact":
+      case "event":
+      case "location":
+        return structuredRaw[kind] ?? "";
     }
-  }, [locked, editing, rawMode, rawPayload, kind, staticUrl, wifi, email, text]);
+  }, [locked, editing, rawMode, rawPayload, kind, staticUrl, wifi, email, text, structuredRaw]);
 
   const slug = normalizeSlug(customSlug);
   const previewValue =
@@ -173,6 +186,7 @@ export function QrEditor(props: Props) {
     if (!title.trim()) return setError("invalid");
     if (dynamic && !/^https?:\/\//i.test(next)) return setError("invalidUrl");
     if (dynamic && customSlug.trim() && !slug) return setError("invalidSlug");
+    if (!dynamic && !staticPayload.trim()) return setError("invalid");
     if (tooLong) return setError("tooLong");
     if (changed) setReview(true);
     else void save(design);
@@ -322,8 +336,23 @@ export function QrEditor(props: Props) {
                         { value: "wifi", label: t("wifi"), icon: <IconWifi size={15} /> },
                         { value: "email", label: t("email"), icon: <IconMail size={15} /> },
                         { value: "text", label: t("text"), icon: <IconText size={15} /> },
+                        { value: "event", label: t("event"), icon: <IconCalendar size={15} /> },
+                        { value: "contact", label: t("contact"), icon: <ContactRound size={15} /> },
+                        { value: "location", label: t("location"), icon: <MapPin size={15} /> },
                       ]}
                     />
+                  )}
+                  {structured(kind) && (
+                    <Suspense fallback={<div aria-busy="true" className="skeleton h-36" />}>
+                      <StructuredFields
+                        key={kind}
+                        kind={kind}
+                        raw={structuredRaw[kind] ?? ""}
+                        previous={structuredDrafts[kind]}
+                        onDraft={(draft) => setDrafts((prev) => ({ ...prev, [kind]: draft }))}
+                        onValue={(raw) => setStructuredRaw((prev) => ({ ...prev, [kind]: raw }))}
+                      />
+                    </Suspense>
                   )}
                   {rawMode && (
                     <Field id="rawPayload" label={t("encoded")} required>

@@ -1,6 +1,7 @@
+import { structured } from "../lib/structured";
 import { ReportLink } from "../components/ReportLink";
 import { useText, errorKey, type Key } from "../lib/i18n";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CopyField } from "../components/CopyField";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { useSaved, SavedTile, DesignLink } from "../studio/Saved";
@@ -356,6 +357,8 @@ function Destination({ qr }: { qr: Qr }) {
   );
 }
 
+const Summary = lazy(() => import("../workshop/Summary"));
+
 function StaticContent({ qr }: { qr: Qr }) {
   const { t } = useText();
   const [reveal, setReveal] = useState(false);
@@ -416,6 +419,10 @@ function StaticContent({ qr }: { qr: Qr }) {
               </>
             )}
           </dl>
+        ) : structured(qr.staticKind) ? (
+          <Suspense fallback={<div className="skeleton h-24" />}>
+            <Summary kind={qr.staticKind} raw={payload} />
+          </Suspense>
         ) : qr.staticKind === "url" ? (
           <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 break-all font-mono text-sm leading-relaxed">{payload}</p>

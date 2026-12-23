@@ -1,1 +1,4 @@
-{"deploy":"manual","reason":"Verify aggregate totals, partial UTC periods and printed redirects on an isolated snapshot. Check report latency under concurrent reads and rehearse rollback to v0.12.0 with one writer before activation."}
+{
+  "deploy": "manual",
+  "reason": "Rehearse v0.12.1 rollback with one SQLite writer. Check existing redirects and scan history, interrupted imports, account isolation and full-scale decoding of A4 and Letter PDF labels before activation."
+}

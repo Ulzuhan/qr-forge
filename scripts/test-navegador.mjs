@@ -481,6 +481,44 @@ try {
   const guardadoEstatico = await (await conIntencion.request.get(BASE + "/api/qr" + rutaEstatica)).json();
   check("editar el título conserva el QR estático", [guardadoEstatico.qr.title, guardadoEstatico.qr.staticPayload],
     ["Cartel actualizado", "https://link.example/abc"]);
+  console.log("\nEstudio de QR y etiquetas");
+  const leer = async () => (await (await conIntencion.request.get(BASE + "/api/library")).json()).qrs;
+  const originales = await leer();
+  await p2.goto(BASE + "/?lang=es");
+  await p2.locator("[data-workshop]").click();
+  await p2.locator("[data-studio=create]").click();
+  await p2.locator('[name=privateTitle]').waitFor();
+  check("el estudio abre sin guardar un ejemplo", await p2.locator('[data-action=save-qr]').isDisabled(), true);
+  await p2.goto(BASE + "/studio/codes?lang=es&type=contact&example=sample");
+  await p2.locator("[name=privateTitle]").fill("Contacto del estudio");
+  await p2.locator("[data-action=save-qr]").click();
+  await p2.locator(".saved-link").waitFor();
+  const contacto = (await leer()).find(q => q.title === "Contacto del estudio");
+  check("guarda una sola tarjeta de contacto", contacto?.staticPayload.startsWith("BEGIN:VCARD\r\n"), true);
+  await p2.locator(".saved-link").click();
+  await p2.locator("[data-cmd=labels]").click();
+  await p2.locator(".paper [data-code]").first().waitFor();
+  check("el detalle envía solo su QR", await p2.locator(".paper [data-code]").count(), 1);
+  check("la URL omite el identificador del QR", p2.url().includes(contacto.id), false);
+  await p2.goto(BASE + "/studio/codes?tab=import&example=batch&lang=de&kc_theme=dark");
+  await p2.locator("[data-action=import]").waitFor();
+  check("reconoce los tres problemas del ejemplo", await p2.locator(".review-row.problem").count(), 3);
+  check("la revisión no crea registros", (await leer()).length, originales.length + 1);
+  await p2.locator("[data-action=import]").click();
+  await p2.locator("[data-action=print-batch]").click();
+  await p2.locator(".paper [data-code]").first().waitFor();
+  check("solo siete filas listas llegan a la hoja", await p2.locator(".paper [data-code]").count(), 7);
+  for (const [accion, prefijo] of [["pdf", "%PDF"], ["zip", "PK"]]) {
+    const [archivo] = await Promise.all([
+      p2.waitForEvent("download"),
+      p2.locator(`[data-action=${accion}]`).click(),
+    ]);
+    check(`descarga real de ${accion}`, readFileSync(await archivo.path()).subarray(0, prefijo.length).toString(), prefijo);
+  }
+  const finales = await leer();
+  check("solo las filas confirmadas y el contacto", finales.length, originales.length + 8);
+  check("no cambian los originales ni sus escaneos",
+    originales.map(q => finales.find(item => item.id === q.id)), originales);
   await conIntencion.close();
 
   console.log("\nMóvil");

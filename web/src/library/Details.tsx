@@ -1,5 +1,7 @@
+import { structured, copyEvent, structuredLabel } from "../lib/structured";
+import { printSelection } from "../workshop/handoff";
 import { ReportLink } from "../components/ReportLink";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -8,6 +10,7 @@ import {
   Copy,
   Download,
   Palette,
+  Printer,
   Pencil,
   Star,
   X,
@@ -131,6 +134,13 @@ export function Detail({
           >
             <Palette />
             {t("editDesign")}
+          </button>
+          <button
+            className="control"
+            data-cmd="labels"
+            onClick={() => printSelection({ account: lib.account, refs: [{ id: q.id, v: q.v }] })}
+          >
+            <Printer />{t("studioPrint")}
           </button>
           <ReportLink id={q.id} className="control" />
           <a className="quiet" data-full href={"/" + encodeURIComponent(q.id)}>
@@ -269,6 +279,7 @@ function Changes({
     }
     if (k === "raw" && cur.kind === "wifi")
       return parseWifiPayload(v)?.ssid || "Wi-Fi";
+    if (k === "raw" && structured(cur.kind)) return structuredLabel(cur.kind, v);
     return k === "kind" ? t(v) : v || "—";
   };
   const changed = (Object.keys(base) as (keyof Draft)[]).filter(
@@ -294,6 +305,8 @@ function Changes({
     </div>
   );
 }
+const StructuredFields = lazy(() => import("../workshop/StructuredFields"));
+
 function CopyPayload({
   draft,
   set,
@@ -303,6 +316,13 @@ function CopyPayload({
 }) {
   const { t } = useUI();
   const { t: label } = useText();
+  if (structured(draft.kind)) {
+    return (
+      <Suspense fallback={<div className="skeleton h-24" />}>
+        <StructuredFields kind={draft.kind} raw={draft.raw} onValue={set} />
+      </Suspense>
+    );
+  }
   const wifi = draft.kind === "wifi" && parseWifiPayload(draft.raw);
   if (wifi) {
     const on = (change: Partial<typeof wifi>) => {
@@ -513,7 +533,10 @@ export function Editor({
               type: dyn ? "dynamic" : "static",
               description: original.description,
               ...(!dyn
-                ? { staticPayload: draft.raw, staticKind: draft.kind }
+                ? {
+                    staticPayload: draft.kind === "event" ? copyEvent(draft.raw) : draft.raw,
+                    staticKind: draft.kind,
+                  }
                 : {}),
             }
           : {}),

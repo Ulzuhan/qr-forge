@@ -14,7 +14,7 @@ npm or browser runtime; Node is needed only to build the frontend and run tests.
 ![One printed QR, its destination changed from the summer menu to the autumn menu without reprinting anything](assets/screenshot.jpg)
 
 - **Dynamic** QR codes encode `<public URL>/r/<slug>`. You can edit the destination without reprinting the code. QR-Forge counts visits to that address.
-- **Static** QR codes encode a URL, Wi-Fi settings, email or plain text directly. They work without QR-Forge and have no scan history here.
+- **Static** QR codes encode a URL, Wi-Fi settings, email, plain text, a contact, a calendar event or a location directly. They work without QR-Forge and have no scan history here.
 
 ## Using the editor
 
@@ -58,6 +58,48 @@ Test a printed sample on actual phones before printing a batch.
 A QR preview and its PNG and SVG downloads leave a
 [four-module margin](https://www.qrcode.com/en/howto/code.html) on all four
 sides. Keep that area clear when incorporating a code into a design.
+
+## QR studio
+
+Choose **QR studio** in the library or open `/studio/codes` after signing in.
+All three views use the current account. Changing tabs or languages keeps
+the draft in memory. Leaving or reloading the page discards unsaved input.
+
+- **Create QR** prepares a static code. Contacts use vCard 3.0. Calendar
+  events are converted from the selected time zone to UTC. The editor flags
+  missing or ambiguous times around clock changes. For a location, select
+  a preset, click the offline map or enter coordinates. The `geo:` URI stores
+  a point. The receiving app decides how to open it. You can check the
+  encoded data and download a graphic before saving anything to the library.
+- **Import CSV** accepts UTF-8 with a header, up to 512 KiB, 40 columns and
+  250 data rows. Use commas, semicolons or tabs. Download a template in the
+  importer. Map a unique alias and a value. Select the type per row or use
+  a common type. Examples of type values include `event`, `contact` and
+  `location`. An event uses local `start` and `end` values such as
+  `2027-06-19T18:30`, with `zone` set to a time zone such as `Europe/Madrid`.
+  Review, fix or skip individual rows before creating the valid codes.
+  The browser sends the chosen titles and QR data in small batches.
+  Filenames and unmapped columns stay local. An alias becomes a private title.
+- **Labels** uses a campaign, a library selection or the most recent batch.
+  The sheet and ZIP use plain, high-contrast symbols with a four-module
+  border. Existing redirects keep their printed URLs. For custom artwork
+  use the original design editor. Choose A4 or Letter, dimensions, margins,
+  optional cut marks, copies and a starting position. Print at **100%**.
+  Test the first and last labels after cutting. A ZIP includes SVG files and
+  an `index.csv` mapping opaque references to source rows for imported codes.
+
+Imported codes count toward the usual account and hourly creation limits.
+With the default limit of 120 creations per hour, a large batch may pause.
+Keep the tab open and choose **Resume** when the limit clears. After a lost
+response, the same row references can be retried safely. Confirmed rows
+stay in the library. Reopening the file also checks aliases against saved
+titles. Use the original tab to continue the same batch.
+
+The studio accepts encoded data up to 1,200 UTF-8 bytes per new code.
+Anyone with the printed code or exported image can read its contents,
+including a Wi-Fi password. A neutral filename only protects the filename.
+The offline map includes [world-atlas](https://github.com/topojson/world-atlas)
+geometry derived from Natural Earth. See the [license](web/src/workshop/LICENSE-world-atlas).
 
 ## Organizing a library
 

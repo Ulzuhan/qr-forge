@@ -65,6 +65,8 @@ func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 	h.Add("Vary", "Accept-Language")
 	estado := http.StatusOK
 	switch d.Pagina {
+	case "workshop":
+		d.Titulo = map[string]string{"en": "QR studio", "es": "Estudio QR", "fr": "Studio QR", "de": "QR-Studio"}[d.Idioma] + " — QR-Forge"
 	case "analytics":
 		d.Titulo = map[string]string{"en": "Analytics", "es": "Analítica", "fr": "Analyses", "de": "Analysen"}[d.Idioma] + " — QR-Forge"
 	case "new":
@@ -342,13 +344,17 @@ func (s *Server) paginas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The two-segment path leaves every existing QR slug available.
-	if ruta == "reports/scans" {
+	if ruta == "reports/scans" || ruta == "studio/codes" {
 		u := s.usuario(r)
 		if u == nil {
 			aLogin(w, r)
 			return
 		}
-		s.documento(w, r, datos{Pagina: "analytics", ReportOwner: u.ID, Email: u.Email, NoIndex: true})
+		page := "analytics"
+		if ruta == "studio/codes" {
+			page = "workshop"
+		}
+		s.documento(w, r, datos{Pagina: page, ReportOwner: u.ID, Email: u.Email, NoIndex: true})
 		return
 	}
 	partes := strings.Split(ruta, "/")

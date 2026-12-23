@@ -306,6 +306,61 @@ reescribe códigos, estilos ni registros de visitas existentes. Para volver a
 v0.10.0 se detiene primero el escritor. Se conserva la misma base completa,
 incluidas las tablas que la versión anterior ignora.
 
+## Estudio, importación y etiquetas (11.5)
+
+`GET /studio/codes` exige sesión, usa la cabecera común y devuelve
+`noindex` y `no-store`. Admite `tab=create|import|print`. La biblioteca
+entrega al estudio los identificadores y revisiones seleccionados mediante
+una referencia aleatoria de pestaña que caduca a los cinco minutos. Una
+selección ausente, caducada o que cambió de propietario requiere elegir de
+nuevo. La URL de traspaso omite el contenido, los títulos y los destinos.
+
+Los formatos estáticos `contact`, `event` y `location` se añaden a
+`staticKind`. Los payloads son vCard 3.0, VCALENDAR con un VEVENT en UTC
+y `geo:lat,lon`. Los registros usan CRLF, líneas de 75 bytes como máximo
+y escapes de texto. Los eventos aceptan inicio y fin con precisión de
+minutos. Duplicar crea un UID nuevo. Editar solo metadatos conserva el
+payload original. Se mantienen los límites anteriores de los cuatro
+formatos clásicos en `/api/qr`.
+
+`POST /api/library/import` exige la sesión, el mismo origen y `X-QR-Owner`.
+Recibe JSON con `campaign`, `single` e `items`. Cada elemento contiene
+`id`, `kind`, `title` y `payload`. Solo se crean estáticos de hasta
+1.200 bytes. El navegador envía bloques de 8 filas y la API admite de 1 a
+16. Con `single:true` se admite una única fila con título libre. Para CSV,
+el alias se valida como título de hasta 60 caracteres. La comparación de
+títulos de la cuenta usa normalización NFKC y minúsculas. El límite de
+cuenta y el de creación por usuario e IP se comparten con el editor.
+El CSV original, su nombre y los campos sin asignar se quedan en la pestaña.
+
+- `results` conserva el orden con `id`, `result` y, al guardar, `revision`
+  de biblioteca. Los resultados posibles son `saved`, `invalid`, `exists`,
+  `conflict`, `rate` y `quota`. `retryAfter` expresa segundos y se acompaña
+  de `Retry-After` cuando actúa el límite temporal.
+- La clave de cada alta es el propio identificador estático. Tras `b-` se
+  codifican en hexadecimal 4 bytes de referencia de lote, 1 byte de posición
+  de registro (1 a 250) y 11 bytes aleatorios. Para un alta individual se
+  reservan los primeros cinco bytes a cero. Esas posiciones excluyen la
+  cabecera y las líneas vacías. El servidor nunca modifica un QR existente
+  al importar. Una repetición idéntica del mismo propietario devuelve su
+  revisión actual antes de descontar cuota. Un contenido diferente para la
+  misma clave se rechaza. Un error de almacenamiento revierte el bloque.
+- La pausa se aplica entre bloques. Las claves pendientes se mantienen en
+  memoria mientras permanece abierta la pestaña. Recargar conserva los QR
+  guardados. Volver a elegir el archivo crea otro lote y compara los alias
+  con los títulos actuales.
+- Las hojas y los ZIP usan `download` con `apply:false` para validar
+  propietario y revisiones antes y después de generar el archivo. La
+  impresión nativa valida la selección antes del diálogo. Los QR dinámicos
+  conservan la URL impresa `/r/{id}`. Leerla para componer la imagen no
+  visita el enlace. Los rótulos y `index.csv` usan referencias neutras.
+  El contenido de la propia imagen es legible para quien la reciba.
+
+Se conservan el esquema SQLite y las marcas de tiempo Unix en segundos.
+En una vuelta atrás se detiene primero el escritor activo. La versión
+anterior conserva el payload de los nuevos estáticos y los enlaces históricos.
+La edición de los nuevos formatos requiere volver a la versión actual.
+
 ## Cobertura activa
 
 - Suites HTTP de códigos e intención y cierre de sesión con proveedor sintético firmante.

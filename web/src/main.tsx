@@ -27,6 +27,7 @@ import { ToastProvider } from "./ui/Toast";
 import { IconPlus } from "./ui/icons";
 
 const Analytics = lazy(() => import("./analytics/Analytics"));
+const Workshop = lazy(() => import("./workshop/Workshop"));
 const Studio = lazy(() => import("./studio/Studio"));
 const ctx = contexto();
 // Apply explicit preferences on bookmarked private pages once. Leave the
@@ -48,6 +49,12 @@ if (ctx.email && location.pathname !== "/") {
 
 function Screen() {
   switch (ctx.pagina) {
+    case "workshop":
+      return (
+        <Suspense fallback={<div aria-busy="true" className="skeleton h-96" />}>
+          <Workshop owner={ctx.reportOwner} base={ctx.publicUrl} />
+        </Suspense>
+      );
     case "analytics":
       return (
         <Suspense fallback={<div aria-busy="true" className="skeleton h-96" />}>

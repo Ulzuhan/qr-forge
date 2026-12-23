@@ -52,6 +52,13 @@ stat-static|Estáticos|Static|Statiques|Statisch
 static|Estático|Static|Statique|Statisch
 dynamic|Dinámico|Dynamic|Dynamique|Dynamisch
 wifi|Wi-Fi|Wi-Fi|Wi-Fi|WLAN
+event|Evento|Event|Événement|Termin
+contact|Contacto|Contact|Contact|Kontakt
+location|Ubicación|Location|Lieu|Standort
+qrStudio|Estudio QR|QR studio|Studio QR|QR-Studio
+studioCreate|Crear QR estático|Create static QR|Créer un QR statique|Statischen QR erstellen
+studioImport|Importar CSV|Import CSV|Importer un CSV|CSV importieren
+studioPrint|Etiquetas|Labels|Étiquettes|Etiketten
 text|Texto|Text|Texte|Text
 url|Enlace fijo|Fixed link|Lien fixe|Fester Link
 email|Correo|Email|E-mail|E-Mail
