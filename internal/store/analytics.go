@@ -100,9 +100,11 @@ func (s *Store) ScanReport(ctx context.Context, userID string, window ScanWindow
 	// A per-request, bounded cache for the common short pre-classified labels.
 	type labels struct{ device, browser string }
 	cache := make(map[string]labels)
+	// Reuse the Scan destinations within this request. Allocating them in the
+	// loop makes four values escape to the heap for every single visit.
+	var id, country, agent string
+	var at int64
 	for rows.Next() {
-		var id, country, agent string
-		var at int64
 		if err := rows.Scan(&id, &at, &country, &agent); err != nil {
 			return nil, err
 		}
