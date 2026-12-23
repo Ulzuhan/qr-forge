@@ -378,7 +378,7 @@ export function encodeDraft({ kind, values: v, uid, created }: Draft) {
   if (bytes(payload) > 1200) errors[primary] = 'tooLong';
   return { payload: Object.keys(errors).length ? '' : payload, errors, start, end };
 }
-export type Graphic = { size: number; path: string };
+export type Graphic = { size: number; path: string; svgInset?: number };
 export function matrix(payload: string): Graphic {
   return paths(QR.create(payload, { errorCorrectionLevel: 'M' }).modules);
 }
