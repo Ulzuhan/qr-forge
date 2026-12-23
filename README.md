@@ -81,10 +81,12 @@ the draft in memory. Leaving or reloading the page discards unsaved input.
   The browser sends the chosen titles and QR data in small batches.
   Filenames and unmapped columns stay local. An alias becomes a private title.
 - **Labels** uses a campaign, a library selection or the most recent batch.
-  The sheet and ZIP use plain, high-contrast symbols with a four-module
-  border. Existing redirects keep their printed URLs. For custom artwork
-  use the original design editor. Choose A4 or Letter, dimensions, margins,
-  optional cut marks, copies and a starting position. Print at **100%**.
+  The sheet and ZIP use plain, high-contrast symbols with at least four
+  clear modules around each code. Some dense SVG exports include extra space
+  to improve reading on small displays. Existing redirects keep their printed
+  URLs. For custom artwork use the original design editor. Choose A4 or
+  Letter, dimensions, margins, optional cut marks, copies and a starting
+  position. Print at **100%**.
   Test the first and last labels after cutting. A ZIP includes SVG files and
   an `index.csv` mapping opaque references to source rows for imported codes.
 

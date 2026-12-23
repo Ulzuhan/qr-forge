@@ -17,8 +17,13 @@ export type SymbolSet = ReturnType<typeof symbols>;
 export const suggested = (items: SymbolSet) =>
   Math.ceil(Math.max(...items.map((q) => q.size), 0) * minimumModule);
 export function svgFor(payload: string, m = matrix(payload)) {
-  const dim = m.size * 12;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.size} ${m.size}" width="${dim}" height="${dim}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="${m.path}" fill="#101a2a"/></svg>`;
+  // Extra space belongs to the standalone export only. The PDF grid and its
+  // minimum physical module size use the original four-module border.
+  const inset = m.svgInset ?? 0;
+  const side = m.size + 2 * inset;
+  const dim = side * 12;
+  const shift = inset ? ` transform="translate(${inset} ${inset})"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" width="${dim}" height="${dim}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path${shift} d="${m.path}" fill="#101a2a"/></svg>`;
 }
 export function download(name: string, data: string | Uint8Array, type: string) {
   const link = document.createElement('a');
