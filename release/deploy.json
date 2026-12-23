@@ -1,4 +1,4 @@
 {
   "deploy": "manual",
-  "reason": "Rehearse v0.12.1 rollback with one SQLite writer. Check existing redirects and scan history, interrupted imports, account isolation and full-scale decoding of A4 and Letter PDF labels before activation."
+  "reason": "Rehearse rollback to v0.13.0 on the current SQLite database, verify printed codes and scan history, then check LinkUp handoff and label readability."
 }

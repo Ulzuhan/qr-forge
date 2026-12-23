@@ -171,7 +171,7 @@ export function Create({
   const issues = Object.keys(errors) as Field[];
   const missing = issues.length > 0 && issues.every((k) => !draft.values[k]?.trim());
   const Glyph = icons[kind];
-  const { pending, graphic } = usePreview(payload);
+  const { pending, graphic, failed: previewFailed, retry } = usePreview(payload);
   const [modal, show] = useState<'scan' | 'zoom' | 'download' | 'info' | null>(null);
   const [more, toggle] = useState(false);
   const [plain, setPlain] = useState(false);
@@ -360,7 +360,7 @@ export function Create({
         <div
           className={'stage ' + themeFor(campaign) + (plain ? ' simple' : '')}
           data-valid={!!payload}
-          aria-busy={pending}
+          aria-busy={pending && !previewFailed}
         >
           {payload ? (
             <>
@@ -454,6 +454,11 @@ export function Create({
             {t(stored ? 'viewSheet' : 'addPrint')}
           </button>
         </div>
+        {previewFailed && (
+          <p role="alert">
+            {t('verifyFailed')} <button type="button" className="link" onClick={retry}>{t('retry')}</button>
+          </p>
+        )}
         {payload && (
           <button className="link jump" onClick={() => jump(form.current)}>
             {sample ? <ArrowDown /> : <ArrowUp />}

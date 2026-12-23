@@ -361,6 +361,31 @@ En una vuelta atrás se detiene primero el escritor activo. La versión
 anterior conserva el payload de los nuevos estáticos y los enlaces históricos.
 La edición de los nuevos formatos requiere volver a la versión actual.
 
+## Enlaces de LinkUp y continuidad (11.6)
+
+- Solo se reconoce el origen que configura el operador. El alias ocupa un
+  único segmento de 2 a 64 caracteres alfanuméricos, guiones o guiones bajos.
+  `from=linkup` por sí solo nunca decide dónde abrir el panel de gestión.
+- El editor propone imprimir el enlace corto. Si se elige un QR dinámico, se
+  imprime `/r/{id}` y se añade un salto. LinkUp decide si abre el destino.
+  Un escaneo y un clic pueden corresponder a la misma visita.
+- Ninguna previsualización del editor consulta el destino. La gestión abre
+  la biblioteca autenticada de LinkUp. El título es opcional y viaja en la
+  URL inicial si se comparte. Al cargar el formulario se retiran los parámetros
+  del traspaso y los atributos de precarga.
+- El panel y el formulario envían la cuenta inicial en `X-QR-Owner` para
+  detectar cambios de sesión incluso si no se cargan las carpetas. La
+  autorización sigue dependiendo de la sesión. El panel descarta su copia
+  anterior al detectar el cambio.
+- Las descargas individuales sin diseño conservan el contenido y la corrección
+  M. El navegador comprueba cómo se leen el PNG de 1024 px y el SVG a varias
+  escalas. Si mejora la lectura, usa otra máscara estándar o amplía el margen
+  blanco de cuatro a seis módulos. Los lotes conservan el orden y verifican
+  también los códigos cortos. Si falla un trabajador, la verificación se
+  repite en el navegador con el mismo criterio.
+- Sin migración de SQLite. El retorno a la versión anterior conserva la base
+  vigente, incluidos los escaneos añadidos tras la actualización.
+
 ## Cobertura activa
 
 - Suites HTTP de códigos e intención y cierre de sesión con proveedor sintético firmante.

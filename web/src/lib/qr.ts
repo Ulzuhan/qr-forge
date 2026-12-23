@@ -33,11 +33,14 @@ export function qrMatrix(value: string): Matrix | null {
  */
 export async function downloadQr(value: string, filename: string, format: "png" | "svg"): Promise<void> {
   if (!value) throw new Error("Nothing to encode");
+  // Keep the reader out of the editor's initial bundle. No payload leaves the device.
+  const { fileOptions } = await import("../workshop/masks");
+  const options = fileOptions(value);
   if (format === "svg") {
     const svg = await QRCode.toString(value, {
       type: "svg",
       width: 1024,
-      margin: quietZone,
+      ...options,
       color: { dark: "#000000", light: "#ffffff" },
     });
     triggerDownload(new Blob([svg], { type: "image/svg+xml" }), `${filename}.svg`);
@@ -45,7 +48,7 @@ export async function downloadQr(value: string, filename: string, format: "png" 
   }
   const dataUrl = await QRCode.toDataURL(value, {
     width: 1024,
-    margin: quietZone,
+    ...options,
     color: { dark: "#000000", light: "#ffffff" },
   });
   triggerDownload(blobFromDataUrl(dataUrl), `${filename}.png`);

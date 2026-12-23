@@ -118,25 +118,32 @@ function decodificarPng(ruta) {
   return leido?.data ?? null;
 }
 
-/**
- * El SVG no se rasteriza aquí. Se compara su rejilla con la que produce
- * `qrcode` para el texto esperado: si los dos dibujan los mismos módulos, el
- * SVG codifica ese texto. No se exige que sean idénticos byte a byte —no lo
- * son, ni tienen por qué—, sino que digan lo mismo.
- */
-async function svgDiceLoMismo(ruta, esperado) {
+// Una máscara alternativa conserva el texto y puede cambiar cada módulo.
+// Comprobamos la matriz contra las máscaras válidas y además leemos el SVG
+// rasterizado por el propio navegador.
+async function svgDiceLoMismo(pagina, ruta, esperado) {
   const svg = readFileSync(ruta, "utf8");
-  // Las MISMAS opciones que usa la descarga: con otro margen o ancho el dibujo
-  // cambia sin que cambie lo codificado, y la comparación diría que no coinciden
-  // cuando sí lo hacen.
-  const referencia = await QRCode.toString(esperado, { type: "svg", width: 1024, margin: 4 });
-  const rejilla = (texto) => {
-    const d = [...texto.matchAll(/\bd="([^"]+)"/g)].map((m) => m[1]).join(" ");
-    return d.replace(/\s+/g, " ").trim();
-  };
-  const a = rejilla(svg), b = rejilla(referencia);
-  const lado = QRCode.create(esperado).modules.size + 8;
-  return a.length > 0 && a === b && svg.includes(`viewBox="0 0 ${lado} ${lado}"`);
+  const matriz = QRCode.create(esperado, { errorCorrectionLevel: "M" });
+  const lado = Number(svg.match(/viewBox="0 0 (\d+) \d+"/)?.[1]);
+  const margin = (lado - matriz.modules.size) / 2;
+  if (![4, 6].includes(margin)) return false;
+  let igual = false;
+  for (let maskPattern = 0; maskPattern < 8; maskPattern++) {
+    const referencia = await QRCode.toString(esperado, { type: "svg", width: 1024, margin, maskPattern });
+    if (svg === referencia) { igual = true; break; }
+  }
+  if (!igual) return false;
+  const base64 = await pagina.evaluate(async (uri) => {
+    const img = new Image();
+    img.src = uri;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 824;
+    canvas.getContext("2d").drawImage(img, 0, 0, 824, 824);
+    return canvas.toDataURL().split(",")[1];
+  }, "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"));
+  const png = PNG.sync.read(Buffer.from(base64, "base64"));
+  return jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data === esperado;
 }
 
 const navegador = await chromium.launch({
@@ -232,7 +239,7 @@ try {
       check("el PNG decodifica a la URL corta", decodificarPng(ruta), corta);
       check("el PNG conserva cuatro módulos blancos a cada lado", margenImprimible(ruta, corta), true);
     } else {
-      check("y el SVG codifica lo mismo", await svgDiceLoMismo(ruta, corta), true);
+      check("y el SVG codifica lo mismo", await svgDiceLoMismo(pagina, ruta, corta), true);
     }
   }
 

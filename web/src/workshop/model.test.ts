@@ -15,7 +15,7 @@ import {
 } from './model';
 import { tokens, fmt } from './i18n';
 import { columns, csvText, parse, mapOK, autoMap, example, mapRows, validateRows } from './csv';
-import { layout, initial, symbols, cellsAt, marksAt, svgFor, suggested } from './print';
+import { layout, initial, symbols, cellsAt, marksAt, svgFor, suggested, printOrigin, dotsPerMM } from './print';
 const seedCodes = (): Code[] => [
   { alias: 'existing', key: 'old', id: 1, revision: 'v', campaign: 'c:', kind: 'text', payload: 'value' },
 ];
@@ -226,4 +226,20 @@ test('dense symbols trigger size guidance. Exports omit raw payload text', () =>
   const m = symbols([{ ...seedCodes()[0], payload }]);
   assert.ok(suggested(m) > 38 && suggested(m) <= 70);
   assert.ok(!svgFor(payload).includes('sample-private'));
+});
+
+test('PDF placement preserves symbol size with a consistent print grid at 300 dpi', () => {
+  for (const paper of ['A4', 'Letter'] as const) {
+    const grid = layout({ ...initial, paper }, 250);
+    for (const c of cellsAt(grid, 0)) {
+      for (const mm of [c.qx, c.qy]) {
+        const origin = printOrigin(mm);
+        const dot = origin * dotsPerMM;
+        assert.ok(Math.abs(dot - Math.round(dot)) < 1e-10);
+        assert.ok(Math.abs(origin - mm) <= 0.5 / dotsPerMM + 1e-10);
+      }
+      assert.ok(printOrigin(c.qx) + grid.settings.size < c.x + grid.cellW);
+      assert.ok(printOrigin(c.qy) + grid.settings.size < c.base);
+    }
+  }
 });

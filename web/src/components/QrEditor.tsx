@@ -40,6 +40,7 @@ import {
   IconPrinter,
   IconShield,
 } from "../ui/icons";
+import { LinkRoute, useShortLink } from "./LinkRoute";
 import { QrTile } from "./QrTile";
 
 const StructuredFields = lazy(() => import("../workshop/StructuredFields"));
@@ -50,8 +51,9 @@ const StructuredFields = lazy(() => import("../workshop/StructuredFields"));
  */
 export type Initial = { url: string; title: string; from: "linkup" | null };
 
-type Props =
-  { mode: "create"; baseUrl: string; initial?: Initial | null } | { mode: "edit"; baseUrl: string; qr: Qr };
+type Props = { baseUrl: string } & (
+  { mode: "create"; owner: string; initial?: Initial | null } | { mode: "edit"; qr: Qr }
+);
 
 /**
  * El editor de un código, para crear y para cambiar. A la izquierda el
@@ -80,13 +82,15 @@ export function QrEditor(props: Props) {
   const [options, setOptions] = useState<FolderOptions | null>(null);
   const [folder, setFolder] = useState("");
   const [tagText, setTags] = useState("");
+  const owner = props.mode === "create" ? props.owner : undefined;
+  const [error, setError] = useState<Key | null>(null);
   const [lookupFailed, lookup] = useState(false);
   const [attempt, retry] = useState(0);
   const id = editing?.id ?? "";
   const fromLibrary = !editing && !initial && new URLSearchParams(location.search).has("library");
   useEffect(() => {
     const controller = new AbortController();
-    folderOptions(id, controller.signal).then((data) => {
+    folderOptions(id, controller.signal, owner).then((data) => {
       if (controller.signal.aborted) return;
       setOptions(data);
       const previous = fromLibrary ? restore(data.owner).view : null;
@@ -94,14 +98,15 @@ export function QrEditor(props: Props) {
       setTags(data.library?.tags.join(", ") ?? previous?.tag ?? "");
       if (previous?.campaign) setCampaign((value) => value || previous.campaign);
       lookup(false);
-    }, () => {
-      if (!controller.signal.aborted) lookup(true);
+    }, (reason) => {
+      if (controller.signal.aborted) return;
+      if (errorKey(reason) === "ownerChanged") setError("ownerChanged");
+      else lookup(true);
     });
     return () => controller.abort();
-  }, [id, attempt, fromLibrary]);
+  }, [id, attempt, fromLibrary, owner]);
   const tags = words(tagText);
   const invalidTags = tags.length > 12 || tags.some((k) => Array.from(k).length > 24);
-  const libraryPending = fromLibrary && !options;
   const [customSlug, setCustomSlug] = useState("");
   const [expiresAt, setExpiresAt] = useState(toLocalInputValue(editing?.expiresAt));
 
@@ -125,7 +130,7 @@ export function QrEditor(props: Props) {
   const [rawPayload, setRawPayload] = useState(editing?.staticPayload ?? "");
 
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Key | null>(null);
+  const libraryPending = (fromLibrary && !options) || error === "ownerChanged";
   const [review, setReview] = useState(false);
   const [replaceImage, setReplaceImage] = useState(false);
   useEffect(() => {
@@ -160,6 +165,17 @@ export function QrEditor(props: Props) {
     }
   }, [locked, editing, rawMode, rawPayload, kind, staticUrl, wifi, email, text, structuredRaw]);
 
+  const [detached, setDetached] = useState(false);
+  const link = useShortLink(type === "dynamic" ? destinationUrl : kind === "url" ? staticPayload : null);
+  const focused = !detached && initial?.from === "linkup" && !!link;
+  function changeAddress() {
+    setDetached(true);
+    requestAnimationFrame(() => {
+      const input = document.getElementById(dynamic ? "destinationUrl" : "staticUrl") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }
   const slug = normalizeSlug(customSlug);
   const previewValue =
     type === "dynamic"
@@ -167,7 +183,7 @@ export function QrEditor(props: Props) {
         ? shortUrl(props.baseUrl, editing.id)
         : slug
           ? shortUrl(props.baseUrl, slug)
-          : "https://example.com/"
+          : link ? "" : "https://example.com/"
       : staticPayload;
   const previewExact = type === "static" || Boolean(editing) || slug.length > 0;
 
@@ -220,8 +236,8 @@ export function QrEditor(props: Props) {
           body.staticKind = kind;
           body.staticPayload = staticPayload;
         }
-        const { id } = await crearQr(body, options?.owner);
-        flash({ tone: "ok", title: t("createdCode"), body: t(dynamic ? "unchanged" : "staticLock") });
+        const { id } = await crearQr(body, owner || options?.owner);
+        flash({ tone: "ok", title: t("createdCode"), body: t(dynamic ? "unchanged" : link ? "linkPrint" : "staticLock") });
         router.push("/" + id+(design?"/design":""));
       }
     } catch (err) {
@@ -232,9 +248,8 @@ export function QrEditor(props: Props) {
   }
   return (
     <>
-      <form onSubmit={submit} className="editor">
+      <form onSubmit={submit} className="editor" data-short-link={focused || undefined}>
         <div className="editor-fields space-y-4">
-          {initial?.from === "linkup" && <Notice tone="info">{t("noteLink")}</Notice>}
           {!editing && (
             <Segmented<"dynamic" | "static">
               label={t("kind")}
@@ -242,9 +257,20 @@ export function QrEditor(props: Props) {
               value={type}
               onChange={(v) => {
                 setType(v);
-                setError(null);
+                if (error !== "ownerChanged") setError(null);
               }}
-              options={[
+              options={focused ? [
+                {
+                  value: "static",
+                  icon: <IconBox size={21} />,
+                  label: <span><b>{t("static")}</b><small>{t("linkDirect")}</small></span>,
+                },
+                {
+                  value: "dynamic",
+                  icon: <IconBolt size={21} />,
+                  label: <span><b>{t("dynamic")}</b><small>{t("linkCount")}</small></span>,
+                },
+              ] : [
                 {
                   value: "dynamic",
                   icon: <IconBolt size={21} />,
@@ -268,13 +294,17 @@ export function QrEditor(props: Props) {
               ]}
             />
           )}
+          {link && <LinkRoute link={link} dynamic={dynamic} />}
           <section className="panel">
             <div className="panel-head">
               <h2 className="panel-title">
                 {dynamic ? <IconLink size={18} /> : <IconBox size={18} />}
-                {t(dynamic ? "destination" : "content")}
+                {t(focused ? "linkAddress" : dynamic ? "destination" : "content")}
               </h2>
               {editing && <TypePill qr={editing} />}
+              {focused && <button type="button" className="route-change" onClick={changeAddress}>
+                {t("changeAddress")}
+              </button>}
             </div>
             <div className="panel-body space-y-4">
               {editing?.type === "static" && (
@@ -306,10 +336,11 @@ export function QrEditor(props: Props) {
                       <code dir="ltr">{editing.destinationUrl}</code>
                     </div>
                   )}
-                  <Field id="destinationUrl" label={t(editing ? "proposed" : "destinationUrl")} required>
+                  <Field id="destinationUrl" label={t(focused ? "viaLink" : editing ? "proposed" : "destinationUrl")} required={!focused}>
                     <Input
                       id="destinationUrl"
                       name="destinationUrl"
+                      readOnly={focused}
                       type="url"
                       inputMode="url"
                       mono
@@ -325,7 +356,7 @@ export function QrEditor(props: Props) {
               )}
               {!dynamic && !locked && (
                 <>
-                  {!editing && (
+                  {!editing && !focused && (
                     <Segmented<StaticKind>
                       label={t("content")}
                       value={kind}
@@ -367,10 +398,11 @@ export function QrEditor(props: Props) {
                     </Field>
                   )}
                   {!rawMode && kind === "url" && (
-                    <Field id="staticUrl" label="URL" required>
+                    <Field id="staticUrl" label={focused ? t("printed") : "URL"} required={!focused}>
                       <Input
                         id="staticUrl"
                         name="staticUrl"
+                        readOnly={focused}
                         type="url"
                         inputMode="url"
                         mono
@@ -564,7 +596,7 @@ export function QrEditor(props: Props) {
                 className="sm:col-span-2"
                 label={t("expires")}
                 optional
-                hint={t(dynamic ? "expiryDyn" : "expiryStat")}
+                hint={t(dynamic ? "expiryDyn" : link ? "linkExpiry" : "expiryStat")}
               >
                 <Input
                   id="expiresAt"
@@ -580,14 +612,14 @@ export function QrEditor(props: Props) {
           <div className="panel-head">
             <h2 className="panel-title">
               <IconPrinter size={18} />
-              {t(previewExact ? "preview" : "example")}
+              {t(previewExact || link ? "preview" : "example")}
             </h2>
           </div>
-          <div className="preview-paper drafting">
+          <div className="preview-paper drafting" data-pending={!!link && !previewExact || undefined}>
             <QrTile
               value={tooLong ? "" : previewValue}
               label={t("preview")}
-              placeholder={t(tooLong ? "tooLong" : "placeholder")}
+              placeholder={t(tooLong ? "tooLong" : link && !previewExact ? "routePending" : "placeholder")}
             />
           </div>
           <div className="panel-body">
@@ -606,7 +638,7 @@ export function QrEditor(props: Props) {
                       ? "exact"
                       : "autoSlug"
                   : locked || !editing
-                    ? "staticLock"
+                    ? link ? "linkPrint" : "staticLock"
                     : "reprint",
               )}
             </p>

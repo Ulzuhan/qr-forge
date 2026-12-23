@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest';
 import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
-import { stableGraphic } from './masks';
+import QR from 'qrcode';
+import { fileOptions, stableGraphic } from './masks';
 import { svgFor } from './print';
 
 // Read the exported path, not the QR encoder's internal matrix. Sample each
@@ -52,4 +53,42 @@ test('short symbols keep the original four-module SVG border', () => {
   const svg = svgFor(text, graphic);
   expect(svg).not.toContain('transform=');
   expect(scan(svg, 320)).toBe(text);
+});
+
+test('short label URLs survive the same SVG resizing as long payloads', () => {
+  for (const id of [1, 126, 250]) {
+    const value = 'http://127.0.0.1:51002/r/slot-' + id;
+    const svg = svgFor(value, stableGraphic(value));
+    for (const width of [320, 390, 512, 720, 824]) {
+      let read = '';
+      try { read = scan(svg, width); } catch { /* Assert with the failing size below. */ }
+      expect.soft(read, 'slot ' + id + ' at ' + width).toBe(value);
+    }
+  }
+});
+
+test('individual PNG and SVG downloads survive integer and fractional rasterization', () => {
+  for (const value of [
+    'http://127.0.0.1:51002/r/slot-126',
+    'http://127.0.0.1:18727/r/1d6ccf8c8b',
+    'http://127.0.0.1:18727/r/26c40683ff8f2b68',
+  ]) {
+    const { maskPattern, margin } = fileOptions(value);
+    const { size, data } = QR.create(value, { errorCorrectionLevel: 'M', maskPattern }).modules;
+    expect(margin).toBeGreaterThanOrEqual(4);
+    for (const [side, sample] of [[1024, 0], [824, 0.5], [1024, 0.5]]) {
+      const bitmap = new Uint8ClampedArray(side * side).fill(255);
+      const cell = (p: number) => Math.floor((p + sample) * (size + 2 * margin) / side) - margin;
+      for (let y = 0; y < side; y++) {
+        const row = cell(y);
+        if (row < 0 || row >= size) continue;
+        for (let x = 0; x < side; x++) {
+          const col = cell(x);
+          if (col >= 0 && col < size && data[row * size + col]) bitmap[y * side + x] = 0;
+        }
+      }
+      const raw = new RGBLuminanceSource(bitmap, side, side);
+      expect(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(raw))).getText()).toBe(value);
+    }
+  }
 });

@@ -1,14 +1,13 @@
 import QR from 'qrcode';
 import { paths, type Graphic } from './model';
-import { initial, layout, cellsAt } from './geometry';
+import { initial, layout, cellsAt, dotsPerMM as dots } from './geometry';
 import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
 
 // A vector symbol can land between printer dots. Try both an integral and
 // fractional number of dots per cell before accepting the default QR mask.
 const reader = new QRCodeReader();
-// Test opposing positions on real A4 and Letter sheets as well. At 300 dpi
-// the two axes generally have different offsets from the nearest pixel.
-const dots = 300 / 25.4;
+// The PDF aligns the origin at 300 dpi. Keep additional off-grid samples
+// for browser printing and printer drivers that shift the page origin.
 const phase = (mm: number) => mm * dots - Math.round(mm * dots);
 const positions = (['A4', 'Letter'] as const).flatMap((paper) => {
   const sheet = layout({ ...initial, paper }, 24);
@@ -36,6 +35,42 @@ function readable(code: QR.QRCode, payload: string, pitch: number, ox = 0, oy = 
     return false;
   }
 }
+const masks = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+
+function* alternatives(original: QR.QRCode, payload: string) {
+  yield original;
+  for (const mask of masks) {
+    if (mask !== original.maskPattern) yield QR.create(payload, { errorCorrectionLevel: 'M', maskPattern: mask });
+  }
+}
+
+// The raster encoder samples at the pixel corner, whereas a standalone SVG
+// is snapped to pixel centres. Test both before choosing a layout. Prefer
+// the default mask and the standard border when they already work.
+export function fileOptions(payload: string) {
+  const original = QR.create(payload, { errorCorrectionLevel: 'M' });
+  let best = { maskPattern: original.maskPattern, margin: 4 }, score = -1;
+  const widths = [1024, 824, 512, 390, 320].filter((w) => w >= 3 * (original.modules.size + 8));
+  for (const candidate of alternatives(original, payload)) {
+    for (const inset of [0, 2]) {
+      const side = candidate.modules.size + 8 + 2 * inset;
+      // Give priority to the actual 1024 px PNG and the full-size SVG.
+      if (!readable(candidate, payload, 1024 / side, 0.5, 0.5, inset)) continue;
+      let hits = 0;
+      for (const [i, width] of widths.entries()) {
+        if (readable(candidate, payload, width / side, 0, 0, inset)) hits++;
+        else if (hits + widths.length - i - 1 <= score) break;
+      }
+      if (hits > score) {
+        score = hits;
+        best = { maskPattern: candidate.maskPattern, margin: 4 + inset };
+        if (score === widths.length) return best;
+      }
+    }
+  }
+  return best;
+}
+
 export function stableGraphic(payload: string): Graphic {
   const original = QR.create(payload, { errorCorrectionLevel: 'M' });
   const presets =
@@ -47,26 +82,20 @@ export function stableGraphic(payload: string): Graphic {
   const pitch = (initial.size * dots) / (original.modules.size + 8);
   const samples = [
     ...presets.map((p) => [p, 0, 0] as const),
+    [pitch, 0, 0] as const,
     ...positions.map(([x, y]) => [pitch, x, y] as const),
     // The ticket's graphic occupies 262 units at 3x, with a clear border.
     [786 / (original.modules.size + 8), 0, 0] as const,
   ];
   // At fractional scales every mask can share the same misaligned finder
-  // patterns. Test dense symbols at mobile and desktop widths, keeping the
-  // print score first. Only widen the SVG if it actually improves decoding.
-  const widths = original.modules.size > 41
-    ? [320, 390, 512, 720, 824].filter((width) => width >= 3 * (original.modules.size + 8))
-    : [];
+  // patterns, even for short URLs. Keep the print score first and only
+  // widen the standalone SVG if it actually improves decoding.
+  const widths = [320, 390, 512, 720, 824].filter((width) => width >= 3 * (original.modules.size + 8));
   let best = original,
     score = -1,
     screenScore = -1,
     svgInset = 0;
-  const masks = [0, 1, 2, 3, 4, 5, 6, 7] as const;
-  for (const mask of [original.maskPattern, ...masks.filter((m) => m !== original.maskPattern)]) {
-    const candidate =
-      mask === original.maskPattern
-        ? original
-        : QR.create(payload, { errorCorrectionLevel: 'M', maskPattern: mask });
+  for (const candidate of alternatives(original, payload)) {
     let count = 0;
     for (const [i, [p, x, y]] of samples.entries()) {
       if (readable(candidate, payload, p, x, y)) count++;

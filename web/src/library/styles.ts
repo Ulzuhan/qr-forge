@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { colors, sceneFor, designScene } from "./qr";
+import { colors, sceneFor } from "./colors";
+import { designScene } from "./qr";
 import { assets } from "./api";
 import type { Item, Library, Ref } from "./model";
 import type { Style } from "../studio/art";
