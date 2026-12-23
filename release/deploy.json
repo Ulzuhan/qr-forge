@@ -1,1 +1,1 @@
-{"deploy":"manual","reason":"Verify owner-only aggregate reports, UTC coverage, printed redirects and retained scan histories on a snapshot. Rehearse rollback to v0.11.0 with one writer before activation."}
+{"deploy":"manual","reason":"Verify aggregate totals, partial UTC periods and printed redirects on an isolated snapshot. Check report latency under concurrent reads and rehearse rollback to v0.12.0 with one writer before activation."}
