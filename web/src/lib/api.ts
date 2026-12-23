@@ -1,5 +1,5 @@
 /** Lo que el navegador necesita de la API, con los tipos que devuelve Go. */
-export type StaticKind = "url" | "wifi" | "email" | "text";
+export type StaticKind = "url" | "wifi" | "email" | "text" | "contact" | "event" | "location";
 
 export type Qr = {
   id: string;

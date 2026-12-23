@@ -4,6 +4,8 @@ import {
   Star,
   Folder,
   FolderOpen,
+  Printer,
+  FileSpreadsheet,
   ChevronDown,
   ChevronUp,
   Plus,
@@ -254,6 +256,29 @@ export function Toolbar({
           </span>
         </div>
         <ReportLink className="control overview-link" />
+        <button
+          className="control workshop-link"
+          data-workshop
+          aria-haspopup="true"
+          aria-label={t("qrStudio")}
+          title={t("qrStudio")}
+          onClick={(e) => menu(
+            e.currentTarget,
+            ([
+              ["create", "studioCreate", QrCode],
+              ["import", "studioImport", FileSpreadsheet],
+              ["print", "studioPrint", Printer],
+            ] as const).map(([tab, label, Icon]) => (
+              <button key={tab} data-studio={tab} onClick={() => location.assign("/studio/codes?tab=" + tab)}>
+                <Icon />
+                {t(label)}
+              </button>
+            )),
+          )}
+        >
+          <QrCode />
+          <span>{t("qrStudio")}</span>
+        </button>
         <button className="primary new" onClick={add} data-new>
           <Plus />
           {t("new")}
@@ -380,6 +405,7 @@ export function Selection({
   selected,
   toggle,
   on,
+  print,
   reset,
   menu,
   view,
@@ -390,6 +416,7 @@ export function Selection({
   selected: Picked;
   toggle: (q: Item[], yes: boolean) => void;
   on: (op: Op) => void;
+  print: () => void;
   reset: () => void;
   menu: Menu;
   view: View;
@@ -469,7 +496,12 @@ export function Selection({
             onClick={(e) =>
               menu(
                 e.currentTarget,
-                actions.slice(matchMedia("(max-width:700px)").matches ? 0 : 3),
+                [
+                  <button data-print-selection key="labels" onClick={print}>
+                    <Printer />{t("studioPrint")}
+                  </button>,
+                  ...actions.slice(matchMedia("(max-width:700px)").matches ? 0 : 3),
+                ],
               )
             }
           >

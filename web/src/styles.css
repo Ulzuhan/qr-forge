@@ -953,3 +953,7 @@ main .btn:focus-visible,.pick:focus-visible {outline-offset:-3px}
   font-size:.94rem;font-weight:680;min-height:36px;
 }
 .report-path .scan-report-link:hover {text-decoration:underline}
+
+.seg.static-types {display:flex;flex-wrap:wrap;gap:4px}
+.static-types .seg-item {flex:1 1 21%;min-width:85px;justify-content:center;padding-inline:8px}
+@media(max-width:400px) { .static-types .seg-item {min-width:74px;font-size:13px} }

@@ -35,6 +35,7 @@ import {
 } from "./catalog";
 import { Symbols } from "./Scenery";
 import { FiltersPanel, GroupAction, FolderForm } from "./Controls";
+import { printSelection } from "../workshop/handoff";
 import { Popup, Modal, Pager, IconButton, type Menu } from "./common";
 import { Editor, Detail } from "./Details";
 import "./library.css";
@@ -408,6 +409,7 @@ function Shell({
             selected={selected}
             toggle={toggle}
             on={group}
+            print={() => printSelection(pick(lib, Array.from(selected, ([id, v]) => ({ id, v }))))}
             menu={menu}
             reset={clear}
             view={view}

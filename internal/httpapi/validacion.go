@@ -49,7 +49,7 @@ func limpiarSlug(entrada string) string {
 	return limpio
 }
 
-var tiposEstaticos = map[string]bool{"url": true, "wifi": true, "email": true, "text": true}
+var tiposEstaticos = map[string]bool{"url": true, "wifi": true, "email": true, "text": true, "event": true, "contact": true, "location": true}
 
 // validarEstatico comprueba el payload literal que se va a imprimir. El QR
 // estático no redirige: lo que se guarda es exactamente lo que codifica.
@@ -61,6 +61,10 @@ func validarEstatico(tipo, payload string) string {
 		return "Payload too long (max 2000 chars)"
 	}
 	switch tipo {
+	case "event", "contact", "location":
+		if !structuredPayload(tipo, payload) {
+			return "Invalid structured payload"
+		}
 	case "url":
 		if !urlDestinoValida(payload) {
 			return "Invalid URL"

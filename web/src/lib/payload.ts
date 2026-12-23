@@ -1,5 +1,6 @@
 import type { Qr } from "./api";
 import { parseWifiPayload, parseEmailPayload } from "./format";
+import { structured, structuredLabel } from "./structured";
 import { shortUrl } from "./url";
 
 // The library only searches the SSID or recipient. The full payload belongs
@@ -7,6 +8,7 @@ import { shortUrl } from "./url";
 export function targetOf(qr: Qr) {
   if (qr.type === "dynamic") return qr.destinationUrl ?? "";
   const raw = qr.staticPayload ?? "";
+  if (structured(qr.staticKind)) return structuredLabel(qr.staticKind, raw);
   if (qr.staticKind === "wifi") return parseWifiPayload(raw)?.ssid ?? "";
   if (qr.staticKind === "email") return parseEmailPayload(raw)?.to ?? "";
   return raw;

@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/analytics", s.analytics)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/library/batch", s.batch)
+	mux.HandleFunc("POST /api/library/import", s.importStatic)
 	mux.HandleFunc("GET /api/library/folders", s.folderOptions)
 	mux.HandleFunc("POST /api/library/folders", s.folder)
 	mux.HandleFunc("PUT /api/library/folders/{id}", s.folder)
