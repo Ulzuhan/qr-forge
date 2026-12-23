@@ -1,4 +1,5 @@
 import { structured } from "../lib/structured";
+import { LinkRoute, useShortLink } from "../components/LinkRoute";
 import { ReportLink } from "../components/ReportLink";
 import { useText, errorKey, type Key } from "../lib/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -71,6 +72,8 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
     };
   }, [id]);
 
+  const link = useShortLink(data?.qr.type === "dynamic" ? data.qr.destinationUrl :
+    data?.qr.staticKind === "url" ? data.qr.staticPayload : null);
   if (error) return <LoadError message={error} />;
   if (!data) return <DetailSkeleton />;
 
@@ -134,9 +137,10 @@ export function Detail({ id, baseUrl }: { id: string; baseUrl: string }) {
           </div>
         </aside>
         <div className="space-y-5 min-w-0">
-          {isStatic ? <StaticContent qr={qr} /> : <Destination qr={qr} />}
+          {isStatic ? <StaticContent qr={qr} linked={!!link} /> : <Destination qr={qr} linked={!!link} />}
+          {link && <LinkRoute link={link} dynamic={!isStatic} />}
           {isStatic ? (
-            <Notice tone="plain">{t("staticLock")}</Notice>
+            <Notice tone="plain">{t(link ? "linkPrint" : "staticLock")}</Notice>
           ) : (
             <>
               <div className="detail-metrics">
@@ -334,7 +338,7 @@ function Meta({ label, value, title }: { label: string; value: string; title?: s
   );
 }
 
-function Destination({ qr }: { qr: Qr }) {
+function Destination({ qr, linked }: { qr: Qr; linked: boolean }) {
   const { t } = useText();
   const url = qr.destinationUrl ?? "";
   return (
@@ -348,7 +352,7 @@ function Destination({ qr }: { qr: Qr }) {
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 basis-56 wrap-anywhere font-mono text-sm leading-relaxed">{url}</p>
           <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
-            {t("open")} <IconExternal size={14} />
+            {t(linked ? "linkVisit" : "open")} <IconExternal size={14} />
           </a>
         </div>
         <p className="hint">{t("unchanged")}</p>
@@ -359,7 +363,7 @@ function Destination({ qr }: { qr: Qr }) {
 
 const Summary = lazy(() => import("../workshop/Summary"));
 
-function StaticContent({ qr }: { qr: Qr }) {
+function StaticContent({ qr, linked }: { qr: Qr; linked: boolean }) {
   const { t } = useText();
   const [reveal, setReveal] = useState(false);
   const payload = qr.staticPayload ?? "";
@@ -427,7 +431,7 @@ function StaticContent({ qr }: { qr: Qr }) {
           <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 flex-1 break-all font-mono text-sm leading-relaxed">{payload}</p>
             <a href={payload} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
-              {t("open")} <IconExternal size={14} />
+              {t(linked ? "linkVisit" : "open")} <IconExternal size={14} />
             </a>
           </div>
         ) : (

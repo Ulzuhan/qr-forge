@@ -1,7 +1,7 @@
 import { ApiError, pedir, type QrConCuenta } from "../lib/api";
 import { printedValue, targetOf } from "../lib/payload";
 import type { Style } from "../studio/art";
-import { sceneFor } from "./qr";
+import { sceneFor } from "./colors";
 import {
   type Change,
   type Folder,
@@ -26,9 +26,11 @@ type Snapshot = { owner: string; folders: Folder[]; qrs: Entry[] };
 export async function readLibrary(
   base: string,
   signal?: AbortSignal,
+  expectedOwner?: string,
 ): Promise<Library> {
   const { owner, folders, qrs } = await pedir<Snapshot>("/api/library", {
     signal,
+    headers: expectedOwner ? { "X-QR-Owner": expectedOwner } : {},
     cache: "no-store",
   });
   return {

@@ -4,12 +4,11 @@ import {
   useMemo,
   useRef,
   useState,
-  useCallback,
   type ReactNode,
 } from "react";
 import { FolderSearch, LoaderCircle, X } from "lucide-react";
 import { useUI } from "./strings";
-import { batch, readLibrary, issue } from "./api";
+import { batch, issue } from "./api";
 import { remember, restore, clearReturn } from "./context";
 import { useStyles } from "./styles";
 import {
@@ -478,63 +477,11 @@ function Shell({
   );
 }
 
-export default function Dashboard({ baseUrl }: { baseUrl: string }) {
-  const [library, set] = useState<Library | null>(null);
-  const [error, fail] = useState("");
-  const current = useRef<AbortController | null>(null);
-  const account = useRef<string | null>(null);
-  const refresh = useCallback(async () => {
-    current.current?.abort();
-    const controller = new AbortController();
-    current.current = controller;
-    try {
-      const snapshot = await readLibrary(baseUrl, controller.signal);
-      if (controller.signal.aborted) return;
-      if (account.current && account.current !== snapshot.account) {
-        set(null);
-        fail("session");
-        clearReturn();
-        return;
-      }
-      account.current = snapshot.account;
-      set(snapshot);
-      fail("");
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      if (issue(e) === "session") {
-        set(null);
-        clearReturn();
-        fail("session");
-      } else fail("refreshError");
-    }
-  }, [baseUrl]);
-  useEffect(() => {
-    void refresh();
-    const channel =
-      typeof BroadcastChannel === "undefined"
-        ? null
-        : new BroadcastChannel("qrforge.library");
-    let timer: number | undefined;
-    const schedule = () => {
-      clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(refresh, 75);
-    };
-    const show = (e: PageTransitionEvent) => {
-      if (e.persisted) schedule();
-    };
-    window.addEventListener("focus", schedule);
-    window.addEventListener("pageshow", show);
-    document.addEventListener("visibilitychange", schedule);
-    channel?.addEventListener("message", schedule);
-    return () => {
-      clearTimeout(timer);
-      current.current?.abort();
-      window.removeEventListener("focus", schedule);
-      window.removeEventListener("pageshow", show);
-      document.removeEventListener("visibilitychange", schedule);
-      channel?.close();
-    };
-  }, [refresh]);
+export default function LibraryView({ library, error, refresh }: {
+  library: Library | null;
+  error: string;
+  refresh: () => Promise<void>;
+}) {
   return (
     <div className="qrf-library">
       {library ? (

@@ -30,6 +30,7 @@ type datos struct {
 	CuentaURL   string
 	SessionURL  string
 	PublicURL   string
+	LinkUpURL   string
 	QrID        string
 	ReportOwner string
 	Footer      bool
@@ -59,6 +60,9 @@ func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 	d.CuentaURL = cuentaURL()
 	d.SessionURL = sessionURL
 	d.PublicURL = s.publicURL
+	if d.Email != "" && (d.Pagina == "new" || d.Pagina == "detail" || d.Pagina == "edit" || d.Pagina == "dashboard") {
+		d.LinkUpURL = linkUpOrigin(s.publicURL)
+	}
 	d.Footer = strings.TrimSpace(os.Getenv("KAICORP_FOOTER_LINKS")) != ""
 	d.Meta = metadatos[d.Idioma]
 	h.Set("Content-Language", d.Idioma)
@@ -104,6 +108,26 @@ func urlExternaValida(nombre string) (string, string) {
 	return u.String(), u.Scheme + "://" + u.Host
 }
 
+// Only the operator can enable return links. Never derive an administration
+// origin from an inbound URL, from=linkup or the HTTP Host header.
+func linkUpOrigin(publicURL string) string {
+	if _, configured := os.LookupEnv("QRFORGE_LINKUP_URL"); !configured {
+		if strings.TrimSuffix(publicURL, "/") == "https://qr.kaicorplabs.com" {
+			return "https://link.kaicorplabs.com"
+		}
+		return ""
+	}
+	full, origin := urlExternaValida("QRFORGE_LINKUP_URL")
+	if origin == "" || (full != origin && full != origin+"/") || strings.ContainsAny(os.Getenv("QRFORGE_LINKUP_URL"), "?#\\") {
+		return ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	return origin
+}
+
 // cuentaURL es la página de la cuenta EN EL PROVEEDOR: correo, contraseña,
 // segundo factor, sesiones. Nada de eso lo lleva esta aplicación. Sin la
 // variable, el menú no enlaza a ninguna parte.
@@ -141,11 +165,11 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	pantalla, correo := "landing", ""
+	pantalla, correo, owner := "landing", "", ""
 	if u != nil {
-		pantalla, correo = "dashboard", u.Email
+		pantalla, correo, owner = "dashboard", u.Email, u.ID
 	}
-	s.documento(w, r, datos{Pagina: pantalla, Email: correo, Canonica: s.canonica("/"), NoIndex: u != nil})
+	s.documento(w, r, datos{Pagina: pantalla, Email: correo, ReportOwner: owner, Canonica: s.canonica("/"), NoIndex: u != nil})
 }
 
 func (s *Server) paginaNueva(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +178,7 @@ func (s *Server) paginaNueva(w http.ResponseWriter, r *http.Request) {
 		aLogin(w, r)
 		return
 	}
-	d := datos{Pagina: "new", Email: u.Email, NoIndex: true}
+	d := datos{Pagina: "new", ReportOwner: u.ID, Email: u.Email, NoIndex: true}
 	// La intención la valida el servidor. Una inválida se ignora en silencio:
 	// es un enlace que llega de fuera, no una petición de quien entra.
 	if intent := parseIntencion(r.URL.Query()); intent != nil {
@@ -269,7 +293,7 @@ var plantilla = template.Must(template.New("doc").Parse(
 {{range .CSS}}<link rel="stylesheet" href="{{.}}">
 {{end}}</head>
 <body class="min-h-full flex flex-col">
-<div id="app" data-page="{{.Pagina}}"{{if .ReportOwner}} data-report-owner="{{.ReportOwner}}"{{end}}{{if .Email}} data-email="{{.Email}}"{{end}}{{if .QrID}} data-qr-id="{{.QrID}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .PublicURL}} data-public-url="{{.PublicURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .IntentURL}} data-intent-url="{{.IntentURL}}"{{end}}{{if .IntentTitle}} data-intent-title="{{.IntentTitle}}"{{end}}{{if .IntentFrom}} data-intent-from="{{.IntentFrom}}"{{end}}></div>
+<div id="app" data-page="{{.Pagina}}"{{if .ReportOwner}} data-report-owner="{{.ReportOwner}}"{{end}}{{if .Email}} data-email="{{.Email}}"{{end}}{{if .QrID}} data-qr-id="{{.QrID}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .PublicURL}} data-public-url="{{.PublicURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .LinkUpURL}} data-linkup-url="{{.LinkUpURL}}"{{end}}{{if .IntentURL}} data-intent-url="{{.IntentURL}}"{{end}}{{if .IntentTitle}} data-intent-title="{{.IntentTitle}}"{{end}}{{if .IntentFrom}} data-intent-from="{{.IntentFrom}}"{{end}}></div>
 {{if .JS}}<script type="module" nonce="{{.Nonce}}" src="{{.JS}}"></script>{{end}}
 </body></html>
 `))

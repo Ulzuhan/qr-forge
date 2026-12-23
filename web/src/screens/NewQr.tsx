@@ -3,7 +3,9 @@ import { QrEditor, type Initial } from "../components/QrEditor";
 import { useText } from "../lib/i18n";
 import { QrCode } from "lucide-react";
 import { IconArrowLeft } from "../ui/icons";
-export function NewQr({ baseUrl, initial }: { baseUrl: string; initial: Initial | null }) {
+export function NewQr({ baseUrl, initial, owner }: {
+  baseUrl: string; initial: Initial | null; owner: string;
+}) {
   const { t } = useText();
   return (
     <div className="container-x workspace">
@@ -22,7 +24,7 @@ export function NewQr({ baseUrl, initial }: { baseUrl: string; initial: Initial 
         }
         title={t("createTitle")}
       />
-      <QrEditor mode="create" baseUrl={baseUrl} initial={initial} />
+      <QrEditor mode="create" owner={owner} baseUrl={baseUrl} initial={initial} />
     </div>
   );
 }

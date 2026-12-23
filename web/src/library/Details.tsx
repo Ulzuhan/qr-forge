@@ -28,6 +28,7 @@ import type { Write } from "./Controls";
 import { issue, saveCode } from "./api";
 import { parseEmailPayload, parseWifiPayload } from "../lib/format";
 import { buildWifiPayload, buildEmailPayload } from "../lib/payload";
+import { LinkRoute, useShortLink } from "../components/LinkRoute";
 import { useText } from "../lib/i18n";
 import {
   dateField,
@@ -56,6 +57,7 @@ export function Detail({
   const { t, date, num } = useUI();
   const folder = lib.folders.find((f) => f.id === q.folder);
   const dyn = q.kind === "dynamic";
+  const link = useShortLink(dyn || q.kind === "url" ? q.url : null);
   const [copy, set] = useState("");
   const local = printed(q);
   const node = useRef<HTMLSpanElement>(null);
@@ -169,6 +171,7 @@ export function Detail({
               )}
             </dt>
             <dd className="payload">{target(q) || "—"}</dd>
+            {link && <dd><LinkRoute link={link} dynamic={dyn} /></dd>}
           </div>
           <div>
             <dt>{t("type")}</dt>

@@ -67,8 +67,10 @@ export type FolderOptions = {
   folders: { id: string; label: string }[];
   library: { revision: string; folderId: string; tags: string[] } | null;
 };
-export const folderOptions = (id: string, signal: AbortSignal) =>
-  pedir<FolderOptions>("/api/library/folders" + (id ? "?qr=" + encodeURIComponent(id) : ""), { signal });
+export const folderOptions = (id: string, signal: AbortSignal, owner?: string) =>
+  pedir<FolderOptions>("/api/library/folders" + (id ? "?qr=" + encodeURIComponent(id) : ""), {
+    signal, headers: owner ? { "X-QR-Owner": owner } : {},
+  });
 
 export const crearQr = (datos: unknown, owner?: string) =>
   pedir<{ id: string }>("/api/qr", {
@@ -99,6 +101,7 @@ export function contexto() {
     email: d.email ?? "",
     qrId: d.qrId ?? "",
     reportOwner: d.reportOwner ?? "",
+    linkUpUrl: d.linkupUrl ?? "",
     cuentaUrl: d.accountUrl ?? null,
     sessionUrl: d.sessionUrl ?? null,
     publicUrl: d.publicUrl ?? window.location.origin,

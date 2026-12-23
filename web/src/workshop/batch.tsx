@@ -56,7 +56,7 @@ import {
 } from './csv';
 import { FileScene, QRImage } from './art';
 import { Brand } from './brand';
-import { prepareCode } from './render';
+import { prepareSheet } from './render';
 import { current, freeID, problem, saveChunk } from './api';
 import type { Key } from './i18n';
 import { output } from './files';
@@ -723,7 +723,7 @@ export function Batch({ f, codes, commit, print, sync, active, sample, owner, ca
     try {
       const selected = ids.map((id) => codes.find((c) => c.id === id)!);
       await current(owner, selected);
-      for (const c of selected) await prepareCode(c);
+      await prepareSheet(selected);
       const bytes = await output(selected);
       await current(owner, selected);
       download('qr-batch.zip', bytes, 'application/zip');

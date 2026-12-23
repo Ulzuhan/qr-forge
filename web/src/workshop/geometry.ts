@@ -18,6 +18,10 @@ export const initial: Settings = {
   offset: 0,
 };
 export const points = 72 / 25.4;
+// Position a symbol on the same 300 dpi grid in every slot. This changes
+// its origin by at most 0.043 mm and leaves size, text and cut marks intact.
+export const dotsPerMM = 300 / 25.4;
+export const printOrigin = (mm: number) => Math.round(mm * dotsPerMM) / dotsPerMM;
 export const minimumModule = 0.4;
 export const padding = 4;
 export function layout(s: Settings, count: number) {

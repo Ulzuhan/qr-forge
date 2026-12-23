@@ -22,6 +22,7 @@ export function errorKey(reason: unknown): Key {
   if (/URL/i.test(msg)) return "invalidUrl";
   if (msg === "Custom slug already taken") return "slugError";
   if (msg === "Invalid custom slug") return "invalidSlug";
+  if (msg === "Account changed") return "ownerChanged";
   if (msg === "Not authenticated") return "session";
   if (msg === "QR quota reached") return "quota";
   if (msg === "QR changed") return "conflict";

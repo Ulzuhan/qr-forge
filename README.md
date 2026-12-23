@@ -199,14 +199,28 @@ that it exists.
 over instead of asking someone to copy and paste it.
 
 ```
-GET /new?url=<url-encoded>&title=<text>&from=linkup
+GET /new?url=<url-encoded>&from=linkup&lang=es&kc_theme=dark
 ```
 
 | Parameter | Required | Notes |
 |---|---|---|
 | `url` | yes | `http` or `https` only, up to 2000 characters. Without it there is no prefill. |
 | `title` | no | Trimmed to 100 characters, the API's own limit. |
-| `from` | no | Only `linkup` today. It selects the explanatory note, nothing else. |
+| `from` | no | `linkup` opens the focused editor only for a short address on the configured origin. |
+| `lang` / `kc_theme` | no | `en`, `es`, `fr`, `de` and `light`, `dark` or `system`. |
+
+The static option prints the LinkUp short address. Change its destination,
+PIN or expiry in LinkUp without reprinting the QR. A dynamic QR adds a
+QR-Forge redirect, which can count a scan even if LinkUp stops the visit.
+A LinkUp click and a QR scan can be the same visit. Never add them together
+as unique people.
+
+QR-Forge does not fetch the final target. **Manage in LinkUp** opens the
+signed-in library with the short alias selected. It does not follow the
+visitor link. LinkUp omits the title unless the owner checks the option.
+If selected, the title travels in the initial URL and may be visible in
+request logs. The editor removes the handoff parameters from the current
+address once loaded. Reloading starts a fresh form.
 
 Anything invalid is ignored in silence and the form opens as usual — a broken
 URL is not the visitor's fault and an empty form is a perfectly useful answer.
@@ -219,6 +233,7 @@ the intent survives the trip through the identity provider.
 | Variable | Purpose |
 |---|---|
 | `QRFORGE_PUBLIC_URL` | **Required by Go at startup.** Public HTTPS origin, without a path, query or fragment; HTTP is accepted only on loopback for development. This origin is printed into dynamic codes and is never inferred from the request. |
+| `QRFORGE_LINKUP_URL` | Optional exact LinkUp origin for the editor and library, e.g. `https://link.example.com`. Must be HTTPS or HTTP on loopback. Paths, credentials, queries and fragments are rejected. Unset enables the KaiCorp pairing only at `https://qr.kaicorplabs.com`. Set it to an empty string to disable. |
 | `QRFORGE_OIDC_CLIENT_ID` / `_SECRET` | OIDC client credentials. Without them nobody can sign in. |
 | `QRFORGE_OIDC_REDIRECT_URI` | Must match one of the URIs registered in the provider. |
 | `QRFORGE_OIDC_ISSUER` | The provider's issuer URL. Every endpoint (authorize, token, userinfo, end-session, JWKS) is read from its `/.well-known/openid-configuration`, so no provider-specific paths are baked in |

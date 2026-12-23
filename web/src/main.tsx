@@ -17,6 +17,7 @@ import "./styles.css";
 import { KaiCorpAccountMenu } from "./components/kaicorp-account-menu";
 import { KaiCorpFooter } from "./components/kaicorp-footer";
 import { contexto } from "./lib/api";
+import { LinkUpOrigin } from "./components/LinkRoute";
 import { Dashboard } from "./screens/Dashboard";
 import { Detail } from "./screens/Detail";
 import { Edit } from "./screens/Edit";
@@ -30,8 +31,8 @@ const Analytics = lazy(() => import("./analytics/Analytics"));
 const Workshop = lazy(() => import("./workshop/Workshop"));
 const Studio = lazy(() => import("./studio/Studio"));
 const ctx = contexto();
-// Apply explicit preferences on bookmarked private pages once. Leave the
-// shared switcher, prefill parameters and fragment untouched.
+// Apply explicit preferences on bookmarked private pages once. Consume the
+// LinkUp handoff after reading it so sharing the editor cannot copy a title.
 if (ctx.email && location.pathname !== "/") {
   const url = new URL(location.href);
   const lang = url.searchParams.get("lang");
@@ -43,6 +44,13 @@ if (ctx.email && location.pathname !== "/") {
   if (theme && ["light", "dark", "system"].includes(theme)) {
     document.dispatchEvent(new CustomEvent("kc:set-theme", {detail: theme}));
     url.searchParams.delete("kc_theme");
+  }
+  if (ctx.pagina === "new" && url.searchParams.get("from") === "linkup") {
+    for (const key of ["from", "url", "title"]) url.searchParams.delete(key);
+    const root = document.getElementById("app");
+    for (const key of ["intentFrom", "intentUrl", "intentTitle"]) {
+      if (root) delete root.dataset[key];
+    }
   }
   if (url.href !== location.href) history.replaceState(history.state,"",url);
 }
@@ -62,9 +70,9 @@ function Screen() {
         </Suspense>
       );
     case "dashboard":
-      return <Dashboard baseUrl={ctx.publicUrl} />;
+      return <Dashboard baseUrl={ctx.publicUrl} owner={ctx.reportOwner} />;
     case "new":
-      return <NewQr baseUrl={ctx.publicUrl} initial={ctx.intencion} />;
+      return <NewQr owner={ctx.reportOwner} baseUrl={ctx.publicUrl} initial={ctx.intencion} />;
     case "design":
       return <Suspense fallback={<div aria-busy="true" className="skeleton h-96"/>}><Studio id={ctx.qrId} baseUrl={ctx.publicUrl}/></Suspense>;
     case "detail":
@@ -110,7 +118,9 @@ function App() {
       </ToolHeader>
 
       <main className="flex flex-1 flex-col">
-        <Screen />
+        <LinkUpOrigin.Provider value={ctx.linkUpUrl}>
+          <Screen />
+        </LinkUpOrigin.Provider>
       </main>
 
       <KaiCorpFooter current="qr-forge" showLinks={ctx.enlacesPie} />

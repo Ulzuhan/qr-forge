@@ -49,6 +49,12 @@ const tokens = {
     'Sélectionnez au maximum 1 000 codes.',
     'Wähle maximal 1.000 Codes aus.',
   ],
+  verifyFailed: [
+    'No se pudo verificar la lectura del QR.',
+    'The QR code could not be checked for readability.',
+    'Impossible de vérifier la lisibilité du QR code.',
+    'Die Lesbarkeit des QR-Codes konnte nicht geprüft werden.',
+  ],
   unprintable: [
     'Hay códigos que no se pueden representar. Ajusta la selección para imprimir.',
     'Some codes cannot be rendered. Adjust the selection to print.',

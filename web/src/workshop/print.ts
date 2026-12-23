@@ -1,6 +1,6 @@
 import { matrix, ref, batchRef, type Code } from './model';
 import { csvText } from './csv';
-import { cellsAt, marksAt, minimumModule, points, type Sheet } from './geometry';
+import { cellsAt, marksAt, minimumModule, points, printOrigin, type Sheet } from './geometry';
 export * from './geometry';
 export const savedMatrices = new WeakMap<Code, ReturnType<typeof matrix>>();
 export function symbols(codes: Code[]) {
@@ -67,7 +67,7 @@ export async function pdf(codes: Printed[], sheet: Sheet, items: SymbolSet) {
       const item = items[cell.number],
         id = ref(codes[cell.number].id);
       page.drawSvgPath(item.path, {
-        ...pos(cell.qx, cell.qy),
+        ...pos(printOrigin(cell.qx), printOrigin(cell.qy)),
         scale: (sheet.settings.size * mm) / item.size,
         color: ink,
       });
