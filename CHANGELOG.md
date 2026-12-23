@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-23
+
 - Add contact, calendar and map codes to the library and editor. Preview and export static codes from the new QR studio.
 - Import UTF-8 CSV files with column mapping, row corrections, duplicate detection and resumable account-scoped writes.
 - Print high-contrast A4 or Letter sheets and download indexed SVG archives for a selection, a campaign or the latest import. Existing redirects, designs and scan histories are preserved.
