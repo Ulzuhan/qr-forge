@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-23
+
+- Speed up reports on large scan histories while preserving partial UTC intervals, totals and printed redirect links.
+- Update the shared application header to 0.2.2.
+
 ## 0.12.0 — 2026-12-22
 
 - Compare scans by dynamic QR code or current campaign over matching UTC
