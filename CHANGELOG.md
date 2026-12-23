@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-23
+
 - Open a LinkUp short link in the QR editor, choose static or dynamic, and manage the alias without counting a visit. Keep language and appearance across the handoff.
 - Request the library and its interface in parallel. Recover from interrupted loads and clear private rows if the signed-in account changes.
 - Improve individual downloads, scaled SVG files and 300 dpi A4 and Letter labels while keeping the encoded values, saved designs and scan history.
