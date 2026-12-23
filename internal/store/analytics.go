@@ -79,15 +79,19 @@ func (s *Store) ScanReport(ctx context.Context, userID string, window ScanWindow
 		return out, nil
 	}
 
-	// Traverse the (qr_id,scanned_at) ranges for this account only. No history-wide
-	// GROUP BY, time conversion per row in SQLite, or per-code round trips.
+	// The time index covers the visit ids. Let SQLite fetch the selected
+	// integer primary keys in storage order, even when visits were imported
+	// out of order. The temporary set holds only ids for a single code.
+	// Raw agent strings never enter a large GROUP BY or a shared cache.
 	rows, err := tx.QueryContext(ctx, `SELECT q.id,v.scanned_at,
 			CASE WHEN length(CAST(v.country AS BLOB))=2 AND v.country GLOB '[A-Z][A-Z]'
 				AND v.country<>'XX' THEN v.country ELSE '' END,
 			coalesce(substr(v.user_agent,1,1024),'')
-		FROM qr_codes q CROSS JOIN qr_scans v ON v.qr_id=q.id
-		WHERE q.user_id=? AND q.type='dynamic' AND v.scanned_at>=? AND v.scanned_at<?`,
-		userID, window.Since.Unix(), window.Until.Unix())
+		FROM qr_codes q CROSS JOIN qr_scans v ON v.id IN (
+			SELECT id FROM qr_scans WHERE qr_id=q.id AND scanned_at>=? AND scanned_at<?
+		)
+		WHERE q.user_id=? AND q.type='dynamic'`,
+		window.Since.Unix(), window.Until.Unix(), userID)
 	if err != nil {
 		return nil, err
 	}

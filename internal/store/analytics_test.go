@@ -104,3 +104,40 @@ func TestScanReportNeverForwardsMalformedCountry(t *testing.T) {
 		t.Fatalf("country validation: %v", got)
 	}
 }
+
+func TestScanReportImportedRowsShareUTCDayAcrossTheCut(t *testing.T) {
+	s := abrir(t)
+	ctx := t.Context()
+	owner := usuario(t, s, "local")
+	create := func(user string) string {
+		id, err := s.CrearQR(ctx, NuevoQR{UserID: user, Title: "Fixture", Type: "dynamic", DestinationURL: ptr("https://example.invalid")}, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	id, other := create(owner.ID), create(usuario(t, s, "elsewhere").ID)
+	cut := time.Date(2027, 2, 20, 12, 35, 0, 0, time.UTC)
+	start, end := cut.Add(-24*time.Hour), cut.Add(24*time.Hour)
+	for _, row := range []struct {
+		when    time.Time
+		country string
+	}{
+		{end, "IT"}, {cut, "FR"}, {start, "DE"}, {cut.Add(-time.Second), "DE"},
+		{start.Add(-time.Second), "IT"}, {end.Add(-time.Second), "FR"}, {cut, "GB"},
+	} {
+		insertarEscaneo(t, s, id, row.when, row.country)
+	}
+	insertarEscaneo(t, s, other, cut, "IT")
+	got, err := s.ScanReport(ctx, owner.ID, ScanWindow{Since: start, From: cut, Until: end}, func(string) (string, string) { return "device", "browser" })
+	if err != nil || len(got) != 1 {
+		t.Fatal(err, got)
+	}
+	q, day := got[0], cut.Unix()/86400
+	if q.ID != id || len(q.Days) != 3 || q.Days[day-1] != 1 || q.Days[day] != 3 || q.Days[day+1] != 1 ||
+		len(q.Current.Countries) != 2 || q.Current.Countries["FR"] != 2 || q.Current.Countries["GB"] != 1 ||
+		len(q.Previous.Countries) != 1 || q.Previous.Countries["DE"] != 2 ||
+		q.Previous.Devices["device"] != 2 || q.Current.Browsers["browser"] != 3 {
+		t.Fatalf("different time windows: %+v", q)
+	}
+}

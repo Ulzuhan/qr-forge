@@ -74,6 +74,12 @@ await new Promise((listo) => idp.listen(PUERTO_IDP, "127.0.0.1", listo));
 const proxy = createHttpsServer(
   { key: readFileSync(process.env.LLAVE), cert: readFileSync(process.env.CERT) },
   (req, res) => {
+    // El destinatario de prueba también vive en este proxy. Chromium sigue
+    // el 302 real hasta otro origen aunque el ensayo se ejecute sin Internet.
+    if (req.headers.host === "example.com") {
+      res.writeHead(200, { "Content-Type": "text/plain" }).end("Destino de prueba");
+      return;
+    }
     const salida = httpRequest(
       { host: "127.0.0.1", port: PUERTO_APP, path: req.url, method: req.method,
         headers: { ...req.headers, "x-forwarded-proto": "https" } },
@@ -133,7 +139,9 @@ async function svgDiceLoMismo(ruta, esperado) {
   return a.length > 0 && a === b && svg.includes(`viewBox="0 0 ${lado} ${lado}"`);
 }
 
-const navegador = await chromium.launch();
+const navegador = await chromium.launch({
+  args: [`--host-resolver-rules=MAP example.com 127.0.0.1:${PUERTO_TLS}`],
+});
 const nuevoContexto = (extra = {}) => navegador.newContext({ ignoreHTTPSErrors: true, ...extra });
 
 try {

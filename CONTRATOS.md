@@ -317,3 +317,17 @@ Las antiguas pruebas unitarias de Node se retiraron con su implementación;
 los casos relevantes viven en Go y en las funciones que utiliza React, no en
 copias de código muerto. Las pruebas sintéticas no acreditan por sí solas un
 smoke autenticado en producción. Véase [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Medición de informes y enlaces impresos
+
+El índice por código y segundo selecciona solo los identificadores de la
+ventana. El lector consulta sus filas en orden de almacenamiento y agrupa en
+memoria por día UTC y periodo. La fecha de corte puede dividir un mismo día.
+El resultado pertenece a una única instantánea. No se guardan clasificaciones
+entre consultas.
+
+Para medir una importación desordenada en una base temporal, ejecutar
+`QRFORGE_REPORT_VOLUME=1 go test -v -count=1 -run TestReportVolume ./internal/httpapi`.
+El ensayo comprueba cinco informes completos de 500.000 visitas mientras lee
+cien enlaces por HTTP local. Muestra los cinco tiempos y el percentil 95 de
+las redirecciones. No sigue el destino externo.
