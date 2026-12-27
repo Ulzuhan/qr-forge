@@ -1,4 +1,1 @@
-{
-  "deploy": "manual",
-  "reason": "Rehearse rollback to v0.13.0 on the current SQLite database, verify printed codes and scan history, then check LinkUp handoff and label readability."
-}
+{"deploy": "manual", "reason": "Verify image return with the current database and check printed codes, scan counts and the public navigation menu after activation."}
