@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.14.1 — 2026-12-27
+
+- Keep the application menu consistent across breakpoints and support keyboard navigation without changing printed links or scan data.
+
 ## 0.14.0 — 2026-12-23
 
 - Open a LinkUp short link in the QR editor, choose static or dynamic, and manage the alias without counting a visit. Keep language and appearance across the handoff.
