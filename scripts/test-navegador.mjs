@@ -226,6 +226,11 @@ try {
 
   console.log("\nEl QR descargado dice lo que debe");
   const corta = `${BASE}/r/${slug}`;
+  // La ficha carga el diseño aparte. El evento load y las estadísticas
+  // pueden adelantarse al dibujo. Antes de recargar, cambiar la revisión
+  // o salir, esperamos al QR real y seguimos contando todos los fallos de red.
+  const esperarClasico = () => pagina.locator(".preview-paper .paper svg").waitFor({ state: "visible", timeout: 15_000 });
+  await esperarClasico();
   // La ficha pide sus datos a la API, así que hay que esperar a que termine de
   // pintarse: pulsar antes encuentra un «Loading…» y ningún botón.
   await pagina.getByRole("button", { name: /png/i }).first().waitFor({ timeout: 20_000 });
@@ -291,6 +296,7 @@ try {
   ]);
   check("la edición se guarda", guardado.status(), 200);
   await pagina.waitForURL(`${BASE}/${slug}`, { waitUntil: "load", timeout: 20_000 });
+  await esperarClasico();
   check("guardar vuelve a la ficha", new URL(pagina.url()).pathname, `/${slug}`);
   check("el editor envía la versión revisada", Boolean((await guardado.request().allHeaders())["if-match"]), true);
   const [conflicto] = await Promise.all([
@@ -327,6 +333,7 @@ try {
   check("la URL impresa permanece tras editar", await pagina.locator(".copy-value").inputValue(), corta);
 
   console.log("\nDiseño visual de un código ya impreso");
+  await esperarClasico();
   await pagina.locator(`a[href="/${slug}/design"]`).click();
   await pagina.locator(".ink input:not([type=color])").first().fill("#114433");
   async function guardarEstilo() {
@@ -351,6 +358,7 @@ try {
   check("el estilo clásico elimina la personalización", (await guardarEstilo()).style ?? null, null);
   await pagina.locator(".return a").click();
   await pagina.locator(".scan-selected strong").waitFor();
+  await esperarClasico();
   const despues = await pagina.locator("text=Total scans").locator("xpath=..").innerText();
   check("diseñar, leer y descargar no añaden escaneos", /\b2\b/.test(despues), true);
   check("la URL se conserva al restablecer el diseño", await pagina.locator(".copy-value").inputValue(), corta);
@@ -379,6 +387,7 @@ try {
   check("consultar y descargar no suma escaneos", (await (await contexto.request.get(BASE+"/api/qr/"+slug+"/stats")).json()).total, 2);
   await pagina.locator(".code-buttons a").click();
   await pagina.locator(".scan-selected strong").waitFor();
+  await esperarClasico();
 
   console.log("\nReactivar un QR caducado");
   const vencer = await contexto.request.patch(`${BASE}/api/qr/${slug}`, {
@@ -396,6 +405,7 @@ try {
   await fecha.fill("");
   await pagina.locator('.editor button[type="submit"]').click();
   await pagina.waitForURL(`${BASE}/${slug}`, { waitUntil: "load" });
+  await esperarClasico();
   const renovado = await contexto.request.head(corta, { maxRedirects: 0 });
   check("el mismo papel vuelve a estar operativo", [renovado.status(), renovado.headers().location], [302, nuevoDestino]);
 
