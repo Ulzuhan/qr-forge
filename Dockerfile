@@ -1,6 +1,6 @@
 # React assets are built separately; the runtime contains Go and CA certificates.
 
-FROM node:26-bookworm-slim AS assets
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS assets
 WORKDIR /app
 # Playwright es dependencia de desarrollo y su instalación baja navegadores.
 # Aquí no se usan y no deben aparecer ni en esta capa intermedia.
