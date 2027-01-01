@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.2 — 2027-01-01
+
+- Update fflate to 0.8.4 for ZIP exports, printable labels and map data in the browser.
+- Pin the frontend build image and update build dependencies. Printed codes and stored scan histories keep their current format.
+
 ## 0.14.1 — 2026-12-27
 
 - Keep the application menu consistent across breakpoints and support keyboard navigation without changing printed links or scan data.
