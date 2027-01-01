@@ -1,6 +1,6 @@
 # React assets are built separately; the runtime contains Go and CA certificates.
 
-FROM node:26-bookworm-slim AS assets
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS assets
 WORKDIR /app
 # Playwright es dependencia de desarrollo y su instalación baja navegadores.
 # Aquí no se usan y no deben aparecer ni en esta capa intermedia.
@@ -14,7 +14,7 @@ COPY web ./web
 COPY public ./public
 RUN npx vite build
 
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
